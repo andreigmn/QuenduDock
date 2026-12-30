@@ -12,7 +12,13 @@ A small native Windows app for saving YouTube videos and Shorts as MP4 files. Ch
 
 ## Roadmap
 
-Linux and macOS support is planned. QuenduDock is currently available only for Windows. No release dates have been set.
+QuenduDock is currently available for Windows. These features are planned, with no release dates yet.
+
+- [ ] macOS and Linux versions
+- [ ] Download TikTok videos and slideshows
+- [ ] Download media from X posts
+- [ ] Save audio only
+- [ ] Download videos without sound
 
 ## Using QuenduDock
 
