@@ -2,6 +2,10 @@
 
 # QuenduDock
 
+## [⬇ Download for Windows (64-bit)](https://github.com/andreigmn/QuenduDock/releases/latest/download/QuenduDock-Windows-x64.zip)
+
+Extract the ZIP and open **ClipDock.exe**. [Release notes](https://github.com/andreigmn/QuenduDock/releases/latest)
+
 A small native Windows app for saving YouTube videos and Shorts as MP4 files. Choose a resolution, set optional trim times, and save the result on your PC.
 
 **Windows 10 or 11 x64** · **Rust and Win32** · **MIT license**
