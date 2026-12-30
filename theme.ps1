@@ -11,13 +11,13 @@ public class Theme {
 $manifest=@'
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
-<assemblyIdentity name="QuenduDock.Native" version="2.1.0.0" type="win32" processorArchitecture="amd64"/>
+<assemblyIdentity name="QuenduDock.Native" version="2.2.0.0" type="win32" processorArchitecture="amd64"/>
 <dependency><dependentAssembly><assemblyIdentity type="win32" name="Microsoft.Windows.Common-Controls" version="6.0.0.0" processorArchitecture="*" publicKeyToken="6595b64144ccf1df" language="*"/></dependentAssembly></dependency>
 <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3"><security><requestedPrivileges><requestedExecutionLevel level="asInvoker" uiAccess="false"/></requestedPrivileges></security></trustInfo>
 </assembly>
 '@
 $b=[Text.Encoding]::UTF8.GetBytes($manifest)
-$h=[Theme]::BeginUpdateResource((Resolve-Path target\release\clipdock.exe).Path,$false)
+$h=[Theme]::BeginUpdateResource((Resolve-Path target\release\quendudock.exe).Path,$false)
 $mem=[IO.MemoryStream]::new()
 $writer=[IO.BinaryWriter]::new($mem)
 $sizes=16,20,24,32,40,48,64,128,256
@@ -33,6 +33,3 @@ $g=$mem.ToArray()
 if(![Theme]::UpdateResource($h,14,1,0,$g,$g.Length)){throw 'Group error'}
 
 if(!$h -or ![Theme]::UpdateResource($h,24,1,0,$b,$b.Length) -or ![Theme]::EndUpdateResource($h,$false)){throw 'Theme failed'}
-
-
-

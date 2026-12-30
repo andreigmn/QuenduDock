@@ -4,7 +4,7 @@
 
 ## [⬇ Download for Windows (64-bit)](https://github.com/andreigmn/QuenduDock/releases/latest/download/QuenduDock-Windows-x64.zip)
 
-Extract the ZIP and open **ClipDock.exe**. [Release notes](https://github.com/andreigmn/QuenduDock/releases/latest)
+Extract the ZIP and open **QuenduDock.exe**. [Release notes](https://github.com/andreigmn/QuenduDock/releases/latest)
 
 A small native Windows app for saving YouTube videos and Shorts as MP4 files. Choose a resolution, set optional trim times, and save the result on your PC.
 
@@ -12,7 +12,7 @@ A small native Windows app for saving YouTube videos and Shorts as MP4 files. Ch
 
 ## Using QuenduDock
 
-1. Open **ClipDock.exe**. The window title is QuenduDock.
+1. Open **QuenduDock.exe**.
 2. Paste a video or Shorts link. The app contacts YouTube to load the available resolutions.
 3. Choose a quality. Keep the default times for the full video or set a range. For example, enter `0:05` and `0:20` to save a 15-second clip.
 4. Choose **Download MP4**. Use **Open folder** to find it in your Videos folder under QuenduDock, or select **Change** to choose another folder.
@@ -23,13 +23,13 @@ Use only media you have permission to download. The app handles one finished vid
 
 Starting with **v2.1.0**, QuenduDock checks this repository's latest GitHub release when you open the app and every six hours while it stays open. It never needs a startup task or an administrator account. Turn off **Automatic updates** in the window to disable future checks and installation. This setting is saved in your Windows profile.
 
-If a newer release is available, the app verifies an ECDSA P-256 signature on the version and SHA-256 digest, downloads the executable, and checks its digest. When the window shows **Update on close**, exit normally. The new version starts next time you open it. Keep the app in a writable folder. The previous executable stays beside it with a versioned `.previous` extension. Early exits and offline checks retry on a later launch. This updates QuenduDock itself, not the external tools. Users on v2.0.0 need to download the new ZIP once.
+If a newer release is available, the app verifies an ECDSA P-256 signature on the version and SHA-256 digest, downloads the executable, and checks its digest. When the window shows **Update on close**, exit normally. The new version starts next time you open it. Keep the app in a writable folder. The previous executable stays beside it with a versioned `.previous` extension. Early exits and offline checks retry on a later launch. This updates QuenduDock itself, not the external tools. Users on v2.0.0 need to download the new ZIP once. After a v2.1.0 upgrade, launch the updated app once and close it normally to finish renaming the executable. Recreate any shortcuts that point to the former name.
 
 ## First use and privacy
 
 Pasting a link starts a network request. Processing takes place on your computer. The app downloads the full selected video before trimming, so leave space for the original and the finished clip.
 
-On the first link, QuenduDock uses Windows curl and tar to download and extract missing helpers under `%LOCALAPPDATA%\QuenduDock\tools-v1`. Allow roughly 200 MB of network traffic and 500 MB of free space for setup. It checks SHA-256 hashes for new downloads and can reuse existing ClipDock, Node.js and WinGet FFmpeg installations. Removing the app and its tools-v1 directory leaves saved videos in place.
+On the first link, QuenduDock uses Windows curl and tar to download and extract missing helpers under `%LOCALAPPDATA%\QuenduDock\tools-v1`. Allow roughly 200 MB of network traffic and 500 MB of free space for setup. It checks SHA-256 hashes for new downloads and can reuse existing Node.js and WinGet FFmpeg installations. Removing the app and its tools-v1 directory leaves saved videos in place.
 
 ## Building from source
 
@@ -40,7 +40,7 @@ cargo test --locked
 pwsh -File ./build.ps1
 ```
 
-The build produces an unsigned `ClipDock.exe` in the project root. The build script embeds the icon and Windows manifest with `theme.ps1`. The PNG assets are checked in, so you only need `badge.ps1` if you want to redraw them.
+The build produces an unsigned `QuenduDock.exe` in the project root. The build script embeds the icon and Windows manifest with `theme.ps1`. The PNG assets are checked in, so you only need `badge.ps1` if you want to redraw them.
 
 ## Project files
 
@@ -54,6 +54,7 @@ The original QuenduDock code and artwork are released under the [MIT license](LI
 
 ## Publishing an update
 
-Bump the version in Cargo.toml, Cargo.lock and theme.ps1. Run the tests and build, then use `pwsh -File ./sign-release.ps1` on the release maintainer's Windows account. Run `cargo test --locked signed_release -- --ignored` to validate the signature. Publish the exact signed build as **ClipDock.exe**, **QuenduDock.update** and **QuenduDock-Windows-x64.zip** together on the latest stable GitHub release. The ZIP must contain the same executable. Verify the live update with `cargo test --locked live_release -- --ignored`.
+Bump the version in Cargo.toml, Cargo.lock and theme.ps1. Run the tests and build, then use `pwsh -File ./sign-release.ps1` on the release maintainer's Windows account. Run `cargo test --locked signed_release -- --ignored` to validate the signature. Publish the exact signed build as **QuenduDock.exe**, **QuenduDock.update** and **QuenduDock-Windows-x64.zip** together on the latest stable GitHub release. The ZIP must contain the same executable. For the v2.2.0 transition only, also attach an identical copy using the legacy filename requested by v2.1.0 clients. Verify the live update with `cargo test --locked live_release -- --ignored`.
 
 Only the public verification key is in this repository. The release key stays in the maintainer's Windows key store. If the private key is lost, users will need a manual upgrade to trust a replacement. Forks should set their own release URL and public key before distributing builds.
+

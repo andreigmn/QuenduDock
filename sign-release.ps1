@@ -7,7 +7,7 @@ try {
     $public = [Convert]::ToHexString($key.Export([Security.Cryptography.CngKeyBlobFormat]::EccPublicBlob))
     if ($public -ne (Get-Content update-key.txt -Raw).Trim()) { throw 'Unexpected release key' }
     $signer = [Security.Cryptography.ECDsaCng]::new($key)
-    $hash = (Get-FileHash ClipDock.exe -Algorithm SHA256).Hash
+    $hash = (Get-FileHash QuenduDock.exe -Algorithm SHA256).Hash
     $payload = "QuenduDock-win64 $version $hash"
     $sig = $signer.SignData([Text.Encoding]::ASCII.GetBytes($payload),[Security.Cryptography.HashAlgorithmName]::SHA256)
     ($payload + [char]10 + [Convert]::ToHexString($sig)) | Set-Content QuenduDock.update -Encoding ascii -NoNewline
