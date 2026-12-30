@@ -1,0 +1,7 @@
+/target/
+*.exe
+*.zip
+*.mp4
+.env*
+.vscode/
+.idea/
