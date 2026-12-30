@@ -19,6 +19,12 @@ A small native Windows app for saving YouTube videos and Shorts as MP4 files. Ch
 
 Use only media you have permission to download. The app handles one finished video at a time. Live streams and videos requiring sign-in may be unavailable.
 
+## Automatic updates
+
+Starting with **v2.1.0**, QuenduDock checks this repository's latest GitHub release when you open the app and every six hours while it stays open. It never needs a startup task or an administrator account. Turn off **Automatic updates** in the window to disable future checks and installation. This setting is saved in your Windows profile.
+
+If a newer release is available, the app verifies an ECDSA P-256 signature on the version and SHA-256 digest, downloads the executable, and checks its digest. When the window shows **Update on close**, exit normally. The new version starts next time you open it. Keep the app in a writable folder. The previous executable stays beside it with a versioned `.previous` extension. Early exits and offline checks retry on a later launch. This updates QuenduDock itself, not the external tools. Users on v2.0.0 need to download the new ZIP once.
+
 ## First use and privacy
 
 Pasting a link starts a network request. Processing takes place on your computer. The app downloads the full selected video before trimming, so leave space for the original and the finished clip.
@@ -45,3 +51,9 @@ The build produces an unsigned `ClipDock.exe` in the project root. The build scr
 ## License and dependencies
 
 The original QuenduDock code and artwork are released under the [MIT license](LICENSE). Third-party software retains its own licenses. The external tools are downloaded separately from [yt-dlp](https://github.com/yt-dlp/yt-dlp/releases/tag/2026.12.12), [Node.js](https://nodejs.org/dist/v26.14.0/) and [Gyan's FFmpeg builds](https://github.com/GyanD/codexffmpeg/releases/tag/9.1).
+
+## Publishing an update
+
+Bump the version in Cargo.toml, Cargo.lock and theme.ps1. Run the tests and build, then use `pwsh -File ./sign-release.ps1` on the release maintainer's Windows account. Run `cargo test --locked signed_release -- --ignored` to validate the signature. Publish the exact signed build as **ClipDock.exe**, **QuenduDock.update** and **QuenduDock-Windows-x64.zip** together on the latest stable GitHub release. The ZIP must contain the same executable. Verify the live update with `cargo test --locked live_release -- --ignored`.
+
+Only the public verification key is in this repository. The release key stays in the maintainer's Windows key store. If the private key is lost, users will need a manual upgrade to trust a replacement. Forks should set their own release URL and public key before distributing builds.
