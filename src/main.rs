@@ -1,4 +1,5 @@
 #![windows_subsystem = "windows"]
+mod update;
 use std::{
     cell::{Cell, RefCell},
     fs,
@@ -698,6 +699,24 @@ unsafe extern "system" fn procwin(w: HWND, m: u32, a: usize, b: isize) -> isize 
         WM_COMMAND => {
             let id = (a & 65535) as i32;
             let code = (a >> 16) as u32;
+            if id == 21 && code == 0 {
+                let on = SendMessageW(item(21), BM_GETCHECK, 0, 0) != 0;
+                if update::preference(on).is_err() {
+                    SendMessageW(item(21), BM_SETCHECK, (!on) as usize, 0);
+                    set(9, "Could not save your update preference.");
+                } else {
+                    set(
+                        9,
+                        if on {
+                            "Automatic updates enabled."
+                        } else {
+                            "Automatic updates disabled."
+                        },
+                    );
+                    set(20, concat!("v", env!("CARGO_PKG_VERSION")));
+                }
+                return 0;
+            }
             if id == 1 && code == EN_CHANGE && !BUSY.get() {
                 KillTimer(w, 1);
                 INFO.replace(None);
@@ -798,6 +817,12 @@ unsafe extern "system" fn procwin(w: HWND, m: u32, a: usize, b: isize) -> isize 
             busy(false);
             if CLOSING.get() {
                 DestroyWindow(w);
+            }
+            return 0;
+        }
+        x if x == WM_APP + 2 => {
+            if update::enabled() {
+                set(20, "Update on close");
             }
             return 0;
         }
@@ -994,7 +1019,7 @@ fn main() {
         let big = font(26, 700);
         let add = |id: i32, kind: &str, label: &str, x, y, dx, dy, flags: u32, f: HFONT| {
             let extra = 0;
-            let flags = if kind == "BUTTON" {
+            let flags = if kind == "BUTTON" && id != 21 {
                 BS_OWNERDRAW as u32
             } else {
                 flags
@@ -1114,7 +1139,32 @@ fn main() {
         SendMessageW(item(6), 0x1501, 1, wide("Full length").as_ptr() as isize);
         folder(base.join("QuenduDock"));
         busy(false);
+        add(
+            20,
+            "STATIC",
+            concat!("v", env!("CARGO_PKG_VERSION")),
+            398,
+            21,
+            178,
+            24,
+            2,
+            regular,
+        );
+        add(
+            21,
+            "BUTTON",
+            "Automatic updates",
+            421,
+            49,
+            155,
+            25,
+            BS_AUTOCHECKBOX as _,
+            regular,
+        );
+        let on = update::enabled();
+        SendMessageW(item(21), BM_SETCHECK, on as usize, 0);
         ShowWindow(w, SW_SHOW);
+        update::start(on);
         SetFocus(item(1));
         let mut msg: MSG = std::mem::zeroed();
         while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
@@ -1131,6 +1181,7 @@ fn main() {
             }
         }
         CoUninitialize();
+        update::finish();
     }
 }
 

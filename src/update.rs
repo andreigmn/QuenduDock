@@ -1,0 +1,262 @@
+use crate::{command, wide, MoveFileWLocal};
+use sha2::{Digest, Sha256};
+use std::{
+    fs,
+    io::{self, Write},
+    path::{Path, PathBuf},
+    ptr::{null, null_mut},
+    sync::{
+        atomic::{AtomicBool, Ordering::SeqCst},
+        Mutex,
+    },
+    thread,
+    time::Duration,
+};
+use windows_sys::Win32::Security::Cryptography::*;
+
+const URL: &str = "https://github.com/andreigmn/QuenduDock/releases/latest/download";
+const KEY: &str = include_str!("../update-key.txt");
+static READY: Mutex<Option<Vec<u8>>> = Mutex::new(None);
+static ENABLED: AtomicBool = AtomicBool::new(false);
+static STARTED: AtomicBool = AtomicBool::new(false);
+
+fn decode<const N: usize>(s: &str) -> Option<[u8; N]> {
+    if s.len() != 2 * N || !s.is_ascii() {
+        return None;
+    }
+    let mut bytes = [0; N];
+    for (i, v) in bytes.iter_mut().enumerate() {
+        *v = u8::from_str_radix(&s[i * 2..i * 2 + 2], 16).ok()?
+    }
+    Some(bytes)
+}
+fn verify(data: &[u8], signature: &[u8; 64]) -> bool {
+    let Some(public) = decode::<72>(KEY.trim()) else {
+        return false;
+    };
+    let digest = Sha256::digest(data);
+    unsafe {
+        let mut alg = null_mut();
+        let mut key = null_mut();
+        if BCryptOpenAlgorithmProvider(&mut alg, BCRYPT_ECDSA_P256_ALGORITHM, null(), 0) != 0 {
+            return false;
+        }
+        let mut ok = false;
+        if BCryptImportKeyPair(
+            alg,
+            null_mut(),
+            BCRYPT_ECCPUBLIC_BLOB,
+            &mut key,
+            public.as_ptr(),
+            72,
+            0,
+        ) == 0
+        {
+            ok = BCryptVerifySignature(key, null(), digest.as_ptr(), 32, signature.as_ptr(), 64, 0)
+                == 0;
+            BCryptDestroyKey(key);
+        }
+        BCryptCloseAlgorithmProvider(alg, 0);
+        ok
+    }
+}
+fn version(s: &str) -> Option<[u32; 3]> {
+    let mut parts = s.split('.');
+    let nums = [
+        parts.next()?.parse().ok()?,
+        parts.next()?.parse().ok()?,
+        parts.next()?.parse().ok()?,
+    ];
+    parts.next().is_none().then_some(nums)
+}
+fn manifest(bytes: &[u8], installed: &str) -> Option<[u8; 32]> {
+    let (data, sig) = std::str::from_utf8(bytes).ok()?.trim().split_once('\n')?;
+    if !verify(data.as_bytes(), &decode(sig)?) {
+        return None;
+    }
+    let (v, hash) = data.strip_prefix("QuenduDock-win64 ")?.split_once(' ')?;
+    if version(v)? <= version(installed)? {
+        return None;
+    }
+    decode(hash)
+}
+fn fetch(name: &str, limit: usize) -> Option<Vec<u8>> {
+    let out = command(Path::new(r"C:\Windows\System32\curl.exe"))
+        .args([
+            "-q",
+            "-fsSL",
+            "--proto",
+            "=https",
+            "--connect-timeout",
+            "8",
+            "--max-time",
+            "45",
+            "--max-filesize",
+            &limit.to_string(),
+            &format!("{URL}/{name}"),
+        ])
+        .output()
+        .ok()?;
+    (out.status.success() && out.stdout.len() <= limit).then_some(out.stdout)
+}
+fn download(installed: &str) -> Option<Vec<u8>> {
+    let expected = manifest(&fetch("QuenduDock.update", 1024)?, installed)?;
+    let bytes = fetch("ClipDock.exe", 16 * 1024 * 1024)?;
+    (bytes.starts_with(b"MZ") && Sha256::digest(&bytes)[..] == expected).then_some(bytes)
+}
+fn pref() -> Option<PathBuf> {
+    Some(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join(r"QuenduDock\disable-auto-update"))
+}
+pub fn enabled() -> bool {
+    pref().is_some_and(|p| !p.exists())
+}
+pub fn start(on: bool) {
+    ENABLED.store(on, SeqCst);
+    if !on || STARTED.swap(true, SeqCst) {
+        return;
+    }
+    thread::spawn(|| loop {
+        if ENABLED.load(SeqCst) && enabled() {
+            if let Some(bytes) = download(env!("CARGO_PKG_VERSION")) {
+                *READY.lock().unwrap() = Some(bytes);
+                unsafe {
+                    windows_sys::Win32::UI::WindowsAndMessaging::PostMessageW(
+                        crate::WINDOW.load(SeqCst) as _,
+                        windows_sys::Win32::UI::WindowsAndMessaging::WM_APP + 2,
+                        0,
+                        0,
+                    );
+                }
+                return;
+            }
+        }
+        thread::sleep(Duration::from_secs(6 * 3600));
+    });
+}
+pub fn preference(on: bool) -> io::Result<()> {
+    let path = pref().ok_or(io::ErrorKind::NotFound)?;
+    if !on {
+        fs::create_dir_all(path.parent().unwrap())?;
+        fs::write(path, b"disabled")?;
+    } else if path.exists() {
+        fs::remove_file(path)?;
+    }
+    start(on);
+    Ok(())
+}
+fn move_new(a: &Path, b: &Path) -> io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    let w = |p: &Path| p.as_os_str().encode_wide().chain([0]).collect::<Vec<_>>();
+    if unsafe { MoveFileWLocal(w(a).as_ptr(), w(b).as_ptr()) } == 0 {
+        Err(io::Error::last_os_error())
+    } else {
+        Ok(())
+    }
+}
+fn install(exe: &Path, data: &[u8]) -> io::Result<()> {
+    let tmp = exe.with_extension(format!("{}.partial", std::process::id()));
+    let backup = exe.with_extension(format!("{}.previous", env!("CARGO_PKG_VERSION")));
+    let mut f = fs::OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .open(&tmp)?;
+    let res = (|| {
+        f.write_all(data)?;
+        f.sync_all()?;
+        drop(f);
+        move_new(exe, &backup)?;
+        if let Err(e) = move_new(&tmp, exe) {
+            let _ = move_new(&backup, exe);
+            return Err(e);
+        }
+        Ok(())
+    })();
+    if res.is_err() {
+        let _ = fs::remove_file(tmp);
+    }
+    res
+}
+pub fn finish() {
+    if ENABLED.load(SeqCst) && enabled() {
+        if let (Some(bytes), Ok(exe)) = (READY.lock().unwrap().take(), std::env::current_exe()) {
+            if install(&exe, &bytes).is_err() {
+                unsafe {
+                    windows_sys::Win32::UI::WindowsAndMessaging::MessageBoxW(null_mut(),wide("Could not install this update. Check that the folder is writable and no other copies are running.").as_ptr(),wide("QuenduDock").as_ptr(),0);
+                }
+            }
+        }
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn rejects_bad_signatures() {
+        assert!(manifest(
+            format!(
+                "QuenduDock-win64 9.0.0 {}\n{}",
+                "00".repeat(32),
+                "00".repeat(64)
+            )
+            .as_bytes(),
+            "2.0.0"
+        )
+        .is_none());
+        assert!(version("2.10.0") > version("2.9.9"));
+        assert!(version("2.2.0-beta").is_none());
+    }
+    #[test]
+    fn swap_and_backup() {
+        let d = std::env::temp_dir().join(format!("qd-test-{}", std::process::id()));
+        fs::create_dir(&d).unwrap();
+        let p = d.join("demo.exe");
+        fs::write(&p, b"old").unwrap();
+        install(&p, b"new").unwrap();
+        assert_eq!(fs::read(&p).unwrap(), b"new");
+        assert!(install(&p, b"next").is_err());
+        assert_eq!(fs::read(&p).unwrap(), b"new");
+        fs::remove_dir_all(d).unwrap();
+    }
+    #[test]
+    #[ignore = "Run after signing with the local release key"]
+    fn signed_release() {
+        let mut m = fs::read("QuenduDock.update").unwrap();
+        let digest = manifest(&m, "2.0.0").unwrap();
+        assert_eq!(
+            &Sha256::digest(fs::read("ClipDock.exe").unwrap())[..],
+            &digest
+        );
+        assert!(manifest(&m, env!("CARGO_PKG_VERSION")).is_none());
+        m[17] = b'9';
+        assert!(manifest(&m, "2.0.0").is_none());
+    }
+    #[test]
+    #[ignore = "Requires a published release and internet access"]
+    fn live_release() {
+        assert!(download("2.0.0").is_some())
+    }
+    #[test]
+    fn replace_running_copy() {
+        let exe = std::env::current_exe().unwrap();
+        let d = std::env::temp_dir().join(format!("qd-live-{}", std::process::id()));
+        fs::create_dir(&d).unwrap();
+        let p = d.join("test-copy.exe");
+        fs::copy(&exe, &p).unwrap();
+        let ok = std::process::Command::new(&p)
+            .args(["--exact", "update::tests::replace_child", "--ignored"])
+            .env("QD_TEST_COPY", &p)
+            .status()
+            .unwrap();
+        assert!(ok.success());
+        assert_eq!(fs::read(&p).unwrap(), b"replacement");
+        fs::remove_dir_all(d).unwrap();
+    }
+    #[test]
+    #[ignore = "Only for the temporary test copy"]
+    fn replace_child() {
+        let p = std::env::current_exe().unwrap();
+        assert_eq!(p.file_name().unwrap(), "test-copy.exe");
+        assert_eq!(p, PathBuf::from(std::env::var_os("QD_TEST_COPY").unwrap()));
+        install(&p, b"replacement").unwrap();
+    }
+}
