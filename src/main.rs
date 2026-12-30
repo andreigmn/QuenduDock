@@ -214,7 +214,7 @@ impl Tools {
     fn find() -> R<Self> {
         let local = PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default());
         let root = local.join(r"QuenduDock\tools-v1");
-        let yt = local.join(r"ClipDock\2026.12.12\yt-dlp.exe");
+        let yt = root.join("yt-dlp.exe");
         let node = PathBuf::from(r"C:\Program Files\nodejs\node.exe");
         let ff =
             fs::read_dir(local.join(
@@ -226,12 +226,7 @@ impl Tools {
             .map(|d| d.path().join(r"bin\ffmpeg.exe"))
             .find(|p| p.is_file() && p.with_file_name("ffprobe.exe").is_file())
             .unwrap_or_else(|| root.join("ffmpeg.exe"));
-        let yt = if yt.is_file() {
-            yt
-        } else {
-            root.join("yt-dlp.exe")
-        };
-        let node = if node.is_file() && yt.parent() != Some(&root) {
+        let node = if node.is_file() {
             node
         } else {
             root.join("node.exe")
@@ -406,7 +401,7 @@ impl Tools {
     fn save(&self, r: Request) -> R<String> {
         fs::create_dir_all(&r.dir).map_err(|e| e.to_string())?;
         let tmp = r.dir.join(format!(
-            ".clipdock-{}-{}",
+            ".quendudock-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)

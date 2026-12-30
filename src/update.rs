@@ -101,7 +101,7 @@ fn fetch(name: &str, limit: usize) -> Option<Vec<u8>> {
 }
 fn download(installed: &str) -> Option<Vec<u8>> {
     let expected = manifest(&fetch("QuenduDock.update", 1024)?, installed)?;
-    let bytes = fetch("ClipDock.exe", 16 * 1024 * 1024)?;
+    let bytes = fetch("QuenduDock.exe", 16 * 1024 * 1024)?;
     (bytes.starts_with(b"MZ") && Sha256::digest(&bytes)[..] == expected).then_some(bytes)
 }
 fn pref() -> Option<PathBuf> {
@@ -176,15 +176,28 @@ fn install(exe: &Path, data: &[u8]) -> io::Result<()> {
     }
     res
 }
+// A 2.1 install replaces its executable in place. Migrate that name on normal exit.
+fn migrate_legacy(exe: &Path) {
+    if exe
+        .file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(|n| n.eq_ignore_ascii_case("ClipDock.exe"))
+    {
+        let _ = move_new(exe, &exe.with_file_name("QuenduDock.exe"));
+    }
+}
 pub fn finish() {
-    if ENABLED.load(SeqCst) && enabled() {
-        if let (Some(bytes), Ok(exe)) = (READY.lock().unwrap().take(), std::env::current_exe()) {
-            if install(&exe, &bytes).is_err() {
-                unsafe {
-                    windows_sys::Win32::UI::WindowsAndMessaging::MessageBoxW(null_mut(),wide("Could not install this update. Check that the folder is writable and no other copies are running.").as_ptr(),wide("QuenduDock").as_ptr(),0);
+    if let Ok(exe) = std::env::current_exe() {
+        if ENABLED.load(SeqCst) && enabled() {
+            if let Some(bytes) = READY.lock().unwrap().take() {
+                if install(&exe, &bytes).is_err() {
+                    unsafe {
+                        windows_sys::Win32::UI::WindowsAndMessaging::MessageBoxW(null_mut(),wide("Could not install this update. Check that the folder is writable and no other copies are running.").as_ptr(),wide("QuenduDock").as_ptr(),0);
+                    }
                 }
             }
         }
+        migrate_legacy(&exe);
     }
 }
 #[cfg(test)]
@@ -206,6 +219,22 @@ mod tests {
         assert!(version("2.2.0-beta").is_none());
     }
     #[test]
+    fn migrate_only_old_name_without_overwriting() {
+        let d = std::env::temp_dir().join(format!("qd-name-{}", std::process::id()));
+        fs::create_dir(&d).unwrap();
+        let old = d.join("ClipDock.exe");
+        let new = d.join("QuenduDock.exe");
+        fs::write(&old, b"original").unwrap();
+        migrate_legacy(&old);
+        assert_eq!(fs::read(&new).unwrap(), b"original");
+        assert!(!old.exists());
+        fs::write(&old, b"other").unwrap();
+        migrate_legacy(&old);
+        assert_eq!(fs::read(&new).unwrap(), b"original");
+        assert!(old.exists());
+        fs::remove_dir_all(&d).unwrap();
+    }
+    #[test]
     fn swap_and_backup() {
         let d = std::env::temp_dir().join(format!("qd-test-{}", std::process::id()));
         fs::create_dir(&d).unwrap();
@@ -223,7 +252,7 @@ mod tests {
         let mut m = fs::read("QuenduDock.update").unwrap();
         let digest = manifest(&m, "2.0.0").unwrap();
         assert_eq!(
-            &Sha256::digest(fs::read("ClipDock.exe").unwrap())[..],
+            &Sha256::digest(fs::read("QuenduDock.exe").unwrap())[..],
             &digest
         );
         assert!(manifest(&m, env!("CARGO_PKG_VERSION")).is_none());
