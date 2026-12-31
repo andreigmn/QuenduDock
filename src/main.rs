@@ -1,4 +1,5 @@
 #![windows_subsystem = "windows"]
+mod transcripts;
 mod update;
 use std::{
     cell::{Cell, RefCell},
@@ -211,7 +212,7 @@ struct Tools {
     node: PathBuf,
 }
 impl Tools {
-    fn find() -> R<Self> {
+    fn find(video: bool) -> R<Self> {
         let local = PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default());
         let root = local.join(r"QuenduDock\tools-v1");
         let yt = root.join("yt-dlp.exe");
@@ -233,8 +234,7 @@ impl Tools {
         };
         if !yt.is_file()
             || !node.is_file()
-            || !ff.is_file()
-            || !ff.with_file_name("ffprobe.exe").is_file()
+            || (video && (!ff.is_file() || !ff.with_file_name("ffprobe.exe").is_file()))
         {
             let dir = root.join(format!("setup-{}", std::process::id()));
             fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -310,14 +310,16 @@ impl Tools {
                         ],
                     )?
                 }
-                if !ff.is_file() || !ff.with_file_name("ffprobe.exe").is_file() {
+                if video && (!ff.is_file() || !ff.with_file_name("ffprobe.exe").is_file()) {
                     fetch("FFmpeg","https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip","b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd",&["ffmpeg-9.1-essentials_build/bin/ffmpeg.exe","ffmpeg-9.1-essentials_build/bin/ffprobe.exe","ffmpeg-9.1-essentials_build/LICENSE"])?
                 }
                 Ok(())
             })();
             let _ = fs::remove_dir_all(&dir);
             result?;
-            status("Checking available qualities…");
+            if video {
+                status("Checking available qualities…");
+            }
         }
         Ok(Self { yt, ff, node })
     }
@@ -603,6 +605,8 @@ unsafe fn busy(on: bool) {
         10,
         if on {
             "Cancel"
+        } else if transcripts::channel(&text(1)).is_some() {
+            "Download transcripts"
         } else if ready || text(1).trim().is_empty() {
             "Download MP4"
         } else {
@@ -615,8 +619,20 @@ unsafe fn launch(download: bool) {
     if BUSY.get() {
         return;
     }
+    if let Some(channel) = transcripts::channel(&text(1)) {
+        let dir = DIR.with_borrow(Clone::clone);
+        CANCEL.store(false, SeqCst);
+        busy(true);
+        set(9, "Listing channel videos…");
+        thread::spawn(move || {
+            let result =
+                Tools::find(false).and_then(|tools| transcripts::download(&tools, &channel, &dir));
+            notify(Event::Done(result.unwrap_or_else(|e| e)));
+        });
+        return;
+    }
     let Some(link) = url(&text(1)) else {
-        set(9, "Paste a YouTube video or Shorts link.");
+        set(9, "Paste a YouTube video, Shorts or channel link.");
         return;
     };
     let mut task = None;
@@ -661,7 +677,7 @@ unsafe fn launch(download: bool) {
         },
     );
     thread::spawn(move || {
-        let e = Tools::find().and_then(|tools| match task {
+        let e = Tools::find(true).and_then(|tools| match task {
             Some(r) => tools.save(r).map(Event::Done),
             None => tools.inspect(link).map(Event::Ready),
         });
@@ -674,7 +690,7 @@ unsafe fn folder(p: PathBuf) {
 }
 unsafe fn browse(w: HWND) {
     let mut b: BROWSEINFOW = std::mem::zeroed();
-    let title = wide("Choose a folder for your videos");
+    let title = wide("Choose a download folder");
     b.hwndOwner = w;
     b.lpszTitle = title.as_ptr();
     b.ulFlags = 0x51;
@@ -718,6 +734,27 @@ unsafe extern "system" fn procwin(w: HWND, m: u32, a: usize, b: isize) -> isize 
                 SendMessageW(item(4), CB_RESETCONTENT, 0, 0);
                 set(5, "0:00");
                 set(6, "");
+                let channel = transcripts::channel(&text(1)).is_some();
+                for id in [4, 5, 6, 15, 16, 17, 22, 23, 24, 25, 26, 27] {
+                    ShowWindow(
+                        item(id),
+                        if (id >= 22) == channel {
+                            SW_SHOW
+                        } else {
+                            SW_HIDE
+                        },
+                    );
+                }
+                InvalidateRect(w, null(), 1);
+                if channel {
+                    set(
+                        3,
+                        "Channel transcripts   •   Videos, Shorts and archived streams",
+                    );
+                    set(9,"Saves one text file per video with captions. Run again to skip saved files.");
+                    busy(false);
+                    return 0;
+                }
                 set(3, "");
                 set(9, "Use m:ss or h:mm:ss to trim, or keep the full video.");
                 busy(false);
@@ -759,7 +796,9 @@ unsafe extern "system" fn procwin(w: HWND, m: u32, a: usize, b: isize) -> isize 
         WM_TIMER => {
             if a == 1 {
                 KillTimer(w, 1);
-                launch(false);
+                if transcripts::channel(&text(1)).is_none() {
+                    launch(false);
+                }
                 return 0;
             }
         }
@@ -861,6 +900,9 @@ unsafe extern "system" fn procwin(w: HWND, m: u32, a: usize, b: isize) -> isize 
                 DeleteObject(bg as _);
             };
             frame(28, 125, 460, 165, 0xe3d8cd, 0xffffff);
+            if transcripts::channel(&text(1)).is_some() {
+                frame(28, 239, 204, 279, 0xe3d8cd, 0xffffff);
+            }
             frame(222, 239, 390, 279, 0xe3d8cd, 0xffffff);
             frame(408, 239, 576, 279, 0xe3d8cd, 0xffffff);
             frame(28, 330, 460, 370, 0xfaf6f3, 0xfaf6f3);
@@ -1041,8 +1083,8 @@ fn main() {
         };
         let label = |id, s, x, y, dx, f| add(id, "STATIC", s, x, y, dx, 24, 0x4080, f);
         add(12, "STATIC", "QuenduDock", 89, 18, 300, 35, 0, big);
-        label(13, "YouTube video downloader", 90, 52, 330, regular);
-        label(14, "Video link", 28, 100, 200, bold);
+        label(13, "YouTube videos and transcripts", 90, 52, 330, regular);
+        label(14, "Video or channel link", 28, 100, 200, bold);
         add(
             1,
             "EDIT",
@@ -1058,7 +1100,7 @@ fn main() {
             item(1),
             0x1501,
             1,
-            wide("Paste a YouTube or Shorts link").as_ptr() as isize,
+            wide("Paste a YouTube video, Shorts or channel URL").as_ptr() as isize,
         );
         add(2, "BUTTON", "Paste", 472, 125, 104, 40, 0, bold);
         label(3, "", 28, 174, 548, regular);
@@ -1100,6 +1142,16 @@ fn main() {
             regular,
         );
 
+        for (id, x, heading, value) in [
+            (22, 28, "Format", "Plain text (.txt)"),
+            (23, 222, "Captions", "Manual or auto"),
+            (24, 408, "Language", "English if available"),
+        ] {
+            label(id, heading, x, 213, 164, bold);
+            label(id + 3, value, x + 10, 249, 150, regular);
+            ShowWindow(item(id), SW_HIDE);
+            ShowWindow(item(id + 3), SW_HIDE);
+        }
         label(19, "Save to", 28, 306, 200, bold);
         add(7, "STATIC", "", 40, 340, 406, 22, 0x8080, regular);
         add(8, "BUTTON", "Change", 472, 330, 104, 40, 0, bold);
