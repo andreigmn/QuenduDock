@@ -4,6 +4,9 @@ use std::{collections::HashSet, io::Write};
 
 pub fn channel(input: &str) -> Option<String> {
     let s = input.trim();
+    if s.starts_with('@') {
+        return channel(&format!("youtube.com/{s}"));
+    }
     let s = s
         .strip_prefix("https://")
         .or_else(|| s.strip_prefix("http://"))
@@ -205,6 +208,7 @@ fn save(tmp: &Path, id: &str, dir: &Path) -> R<bool> {
         )
         .and_then(|_| fs::rename(staged, dest))
         .map_err(|e| e.to_string())?;
+        notify(json!({"saved":title}));
         return Ok(true);
     }
     Ok(false)

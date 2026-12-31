@@ -2,11 +2,11 @@
 
 # QuenduDock
 
-## [⬇ Download for Windows (64-bit)](https://github.com/andreigmn/QuenduDock/releases/latest/download/QuenduDock-Windows-x64.zip)
+## [Download for Windows (64-bit)](https://github.com/andreigmn/QuenduDock/releases/latest/download/QuenduDock-Windows-x64.zip)
 
-Extract the ZIP and open **QuenduDock.exe**. [Release notes](https://github.com/andreigmn/QuenduDock/releases/latest)
+Extract the ZIP and open **QuenduDock.exe**. You can also download the [standalone EXE](https://github.com/andreigmn/QuenduDock/releases/latest/download/QuenduDock.exe). The interface uses the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/), which is already installed on most Windows PCs. [Release notes](https://github.com/andreigmn/QuenduDock/releases/latest)
 
-A small native Windows app for saving YouTube videos and Shorts as MP4 files. Choose a resolution, set optional trim times, and save the result on your PC.
+Save YouTube videos, Shorts and public TikTok videos as MP4 files. Choose a resolution, set optional trim times, and save the result on your PC.
 
 **Windows 10 or 11 x64** · **Rust and Win32** · **MIT license**
 
@@ -15,7 +15,7 @@ A small native Windows app for saving YouTube videos and Shorts as MP4 files. Ch
 QuenduDock is currently available for Windows. These features are planned, with no release dates yet.
 
 - [ ] macOS and Linux versions
-- [ ] Download TikTok videos and slideshows
+- [ ] Download TikTok photo slideshows
 - [ ] Download media from X posts
 - [ ] Save audio only
 - [ ] Download videos without sound
@@ -23,7 +23,7 @@ QuenduDock is currently available for Windows. These features are planned, with 
 ## Using QuenduDock
 
 1. Open **QuenduDock.exe**.
-2. Paste a video or Shorts link. The app contacts YouTube to load the available resolutions.
+2. Paste a YouTube, Shorts or TikTok video link. The app checks available resolutions and requests the thumbnail. **Play preview** loads a temporary full-length copy at a lower quality when available. **Play selection** starts at your trim point. Saving downloads the selected quality separately.
 3. Choose a quality. Keep the default times for the full video or set a range. For example, enter `0:05` and `0:20` to save a 15-second clip.
 4. Choose **Download MP4**. Use **Open folder** to find it in your Videos folder under QuenduDock, or select **Change** to choose another folder.
 
@@ -39,9 +39,9 @@ Choose **Cancel** to stop. Use the same channel link and folder again to skip co
 
 ## Automatic updates
 
-Starting with **v2.2.0**, QuenduDock checks this repository's latest GitHub release when you open the app and every six hours while it stays open. It never needs a startup task or an administrator account. Turn off **Automatic updates** in the window to disable future checks and installation. This setting is saved in your Windows profile.
+Starting with **v2.2.0**, QuenduDock checks this repository's latest GitHub release when you open the app and every six hours while it stays open. It never needs a startup task or an administrator account. Turn off **Automatic updates** under Settings to disable future checks and installation. This setting is saved in your Windows profile.
 
-If a newer release is available, the app verifies an ECDSA P-256 signature on the version and SHA-256 digest, downloads the executable, and checks its digest. When the window shows **Update on close**, exit normally. The new version starts next time you open it. Keep the app in a writable folder. The previous executable stays beside it with a versioned `.previous` extension. Early exits and offline checks retry on a later launch. This updates QuenduDock itself, not the external tools. Users of v2.0.0 and v2.1.0 need to download the latest ZIP once, extract it, and open **QuenduDock.exe**.
+If a newer release is available, the app verifies an ECDSA P-256 signature on the version and SHA-256 digest, downloads the executable, and checks its digest. When the window shows **Update ready**, exit normally. The new version starts next time you open it. Keep the app in a writable folder. The previous executable stays beside it with a versioned `.previous` extension. Early exits and offline checks retry on a later launch. This updates QuenduDock itself, not the external tools. Users of v2.0.0 and v2.1.0 need to download the latest ZIP once, extract it, and open **QuenduDock.exe**.
 
 ## First use and privacy
 
@@ -51,10 +51,10 @@ On the first link, QuenduDock uses Windows curl and tar to download and extract 
 
 ## Building from source
 
-Use a Windows x64 machine with stable Rust, Cargo, a compatible Windows linker and PowerShell 7. The release build was tested with Rust 1.101.0 on the x86_64-pc-windows-gnu toolchain.
+Use Windows x64 with stable Rust, Cargo, the x86_64-pc-windows-msvc target, Microsoft C++ build tools, the Windows SDK and PowerShell 7.
 
 ```powershell
-cargo test --locked
+cargo test --locked --target x86_64-pc-windows-msvc
 pwsh -File ./build.ps1
 ```
 
@@ -63,6 +63,8 @@ The build produces an unsigned `QuenduDock.exe` in the project root. The build s
 ## Project files
 
 - `src/main.rs` contains the window, link validation, helper setup, download and trim logic, and unit tests.
+- `src/desktop.rs` hosts WebView2 and handles playback, TikTok links and UI events.
+- `src/index.html` contains the embedded interface and artwork.
 - `Cargo.lock` pins the Rust dependencies.
 - `assets/` contains the mascot at each Windows icon size.
 
@@ -75,4 +77,3 @@ The original QuenduDock code and artwork are released under the [MIT license](LI
 Bump the version in Cargo.toml, Cargo.lock and theme.ps1. Run the tests and build, then use `pwsh -File ./sign-release.ps1` on the release maintainer's Windows account. Run `cargo test --locked signed_release -- --ignored` to validate the signature. Publish the exact signed build as **QuenduDock.exe**, **QuenduDock.update** and **QuenduDock-Windows-x64.zip** together on the latest stable GitHub release. The ZIP must contain the same executable. Verify the live update with `cargo test --locked live_release -- --ignored`.
 
 Only the public verification key is in this repository. The release key stays in the maintainer's Windows key store. If the private key is lost, users will need a manual upgrade to trust a replacement. Forks should set their own release URL and public key before distributing builds.
-

@@ -16,20 +16,16 @@ use windows_sys::Win32::{
     Foundation::*,
     Graphics::Gdi::*,
     System::{Com::*, JobObjects::*, LibraryLoader::*},
-    UI::{
-        Controls::{DRAWITEMSTRUCT, ODS_DISABLED, ODS_FOCUS, ODS_SELECTED},
-        HiDpi::*,
-        Input::KeyboardAndMouse::{EnableWindow, SetFocus},
-        Shell::*,
-        WindowsAndMessaging::*,
-    },
+    UI::{HiDpi::*, Shell::*, WindowsAndMessaging::*},
 };
 type R<T> = Result<T, String>;
+#[derive(Clone)]
 struct Info {
     url: String,
     title: String,
     len: u64,
     res: Vec<u64>,
+    poster: String,
 }
 struct Request {
     url: String,
@@ -40,11 +36,7 @@ struct Request {
     end: u64,
     len: u64,
 }
-enum Event {
-    Status(String),
-    Ready(Info),
-    Done(String),
-}
+type Event = serde_json::Value;
 static CANCEL: AtomicBool = AtomicBool::new(false);
 static WINDOW: AtomicIsize = AtomicIsize::new(0);
 fn notify(e: Event) {
@@ -56,7 +48,7 @@ fn notify(e: Event) {
     }
 }
 fn status(s: &str) {
-    notify(Event::Status(s.into()))
+    notify(json!({"status":s}))
 }
 fn url(text: &str) -> Option<String> {
     let s = text.trim();
@@ -65,6 +57,9 @@ fn url(text: &str) -> Option<String> {
         .or_else(|| s.strip_prefix("http://"))
         .unwrap_or(s);
     let (host, path) = s.split_once('/')?;
+    if host.to_ascii_lowercase().ends_with("tiktok.com") {
+        return tiktok(&host.to_ascii_lowercase(), path);
+    }
     let id = match host.to_lowercase().as_str() {
         "youtu.be" => path.split(['?', '#', '/']).next()?,
         "www.youtube.com" | "youtube.com" | "m.youtube.com" | "music.youtube.com" => {
@@ -352,7 +347,7 @@ impl Tools {
         execute(
             self.youtube().args([
                 "--print",
-                "%(.{title,duration,live_status})j",
+                "%(.{title,duration,live_status,thumbnail})j",
                 "--print",
                 "%(formats.:.{width,height,vcodec})j",
                 "--skip-download",
@@ -398,6 +393,7 @@ impl Tools {
                 .replace(['\r', '\n'], " "),
             len,
             res,
+            poster: d["thumbnail"].as_str().unwrap_or("").into(),
         })
     }
     fn save(&self, r: Request) -> R<String> {
@@ -413,7 +409,7 @@ impl Tools {
         fs::create_dir(&tmp).map_err(|e| e.to_string())?;
         let result = self.convert(&r, &tmp);
         if fs::remove_dir_all(&tmp).is_err() {
-            return Ok(format!(
+            return Err(format!(
                 "{} • Temporary folder remains at {}",
                 result.unwrap_or_else(|e| e),
                 tmp.display()
@@ -564,135 +560,8 @@ extern "system" {
     #[link_name = "MoveFileW"]
     fn MoveFileWLocal(src: *const u16, dst: *const u16) -> i32;
 }
-thread_local! {
- static INFO:RefCell<Option<Info>>=const{RefCell::new(None)};
- static DIR:RefCell<PathBuf>=RefCell::new(PathBuf::new());
- static BUSY:Cell<bool>=const{Cell::new(false)};
- static CLOSING:Cell<bool>=const{Cell::new(false)};
- static LENGTH:Cell<u64>=const{Cell::new(1)};
-}
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain([0]).collect()
-}
-unsafe fn item(id: i32) -> HWND {
-    GetDlgItem(WINDOW.load(SeqCst) as HWND, id)
-}
-unsafe fn set(id: i32, s: &str) {
-    SetWindowTextW(item(id), wide(s).as_ptr());
-}
-unsafe fn text(id: i32) -> String {
-    let mut b = vec![0; GetWindowTextLengthW(item(id)) as usize + 1];
-    let n = GetWindowTextW(item(id), b.as_mut_ptr(), b.len() as i32);
-    String::from_utf16_lossy(&b[..n as usize])
-}
-unsafe fn busy(on: bool) {
-    BUSY.set(on);
-    let ready = INFO.with_borrow(|v| v.is_some());
-    if !ready {
-        SendMessageW(item(4), CB_RESETCONTENT, 0, 0);
-        SendMessageW(
-            item(4),
-            CB_ADDSTRING,
-            0,
-            wide("Best available").as_ptr() as isize,
-        );
-        SendMessageW(item(4), CB_SETCURSEL, 0, 0);
-    }
-    for id in [1, 2, 4, 5, 6, 8] {
-        EnableWindow(item(id), (!on && (id <= 2 || id == 8 || ready)) as i32);
-    }
-    set(
-        10,
-        if on {
-            "Cancel"
-        } else if transcripts::channel(&text(1)).is_some() {
-            "Download transcripts"
-        } else if ready || text(1).trim().is_empty() {
-            "Download MP4"
-        } else {
-            "Check link"
-        },
-    );
-    EnableWindow(item(10), (on || !text(1).trim().is_empty()) as i32);
-}
-unsafe fn launch(download: bool) {
-    if BUSY.get() {
-        return;
-    }
-    if let Some(channel) = transcripts::channel(&text(1)) {
-        let dir = DIR.with_borrow(Clone::clone);
-        CANCEL.store(false, SeqCst);
-        busy(true);
-        set(9, "Listing channel videos…");
-        thread::spawn(move || {
-            let result =
-                Tools::find(false).and_then(|tools| transcripts::download(&tools, &channel, &dir));
-            notify(Event::Done(result.unwrap_or_else(|e| e)));
-        });
-        return;
-    }
-    let Some(link) = url(&text(1)) else {
-        set(9, "Paste a YouTube video, Shorts or channel link.");
-        return;
-    };
-    let mut task = None;
-    if download {
-        task = INFO.with_borrow(|v| {
-            let info = v.as_ref()?;
-            let start = time(&text(5))?;
-            let end = time(&text(6))?;
-            if start >= end || end > info.len {
-                return None;
-            }
-            let size = *info
-                .res
-                .get(SendMessageW(item(4), CB_GETCURSEL, 0, 0) as usize)?;
-            LENGTH.set(end - start);
-            Some(Request {
-                url: info.url.clone(),
-                title: info.title.clone(),
-                dir: DIR.with_borrow(Clone::clone),
-                size,
-                start,
-                end,
-                len: info.len,
-            })
-        });
-        if task.is_none() {
-            set(
-                9,
-                "Check the trim times. Start must be before end and within the video.",
-            );
-            return;
-        }
-    }
-    CANCEL.store(false, SeqCst);
-    busy(true);
-    set(
-        9,
-        if download {
-            "Connecting to YouTube…"
-        } else {
-            "Checking available qualities…"
-        },
-    );
-    thread::spawn(move || {
-        let e = Tools::find(true).and_then(|tools| match task {
-            Some(r) => tools.save(r).map(Event::Done),
-            None => tools.inspect(link).map(Event::Ready),
-        });
-        notify(e.unwrap_or_else(Event::Done));
-    });
-}
-unsafe fn folder(p: PathBuf) {
-    DIR.replace(p);
-    set(7, &output_folder().to_string_lossy());
-}
-unsafe fn output_folder() -> PathBuf {
-    DIR.with_borrow(|p| match transcripts::channel(&text(1)) {
-        Some(url) => transcripts::folder(&url, p),
-        None => p.clone(),
-    })
 }
 unsafe fn browse(w: HWND) {
     let mut b: BROWSEINFOW = std::mem::zeroed();
@@ -704,300 +573,14 @@ unsafe fn browse(w: HWND) {
     if !pid.is_null() {
         let mut path = [0u16; 260];
         if SHGetPathFromIDListW(pid, path.as_mut_ptr()) != 0 {
-            folder(PathBuf::from(String::from_utf16_lossy(
+            DIR.replace(PathBuf::from(String::from_utf16_lossy(
                 path.split(|&x| x == 0).next().unwrap(),
-            )))
+            )));
         }
         CoTaskMemFree(pid as _);
     }
 }
-unsafe extern "system" fn procwin(w: HWND, m: u32, a: usize, b: isize) -> isize {
-    match m {
-        WM_COMMAND => {
-            let id = (a & 65535) as i32;
-            let code = (a >> 16) as u32;
-            if id == 21 && code == 0 {
-                let on = SendMessageW(item(21), BM_GETCHECK, 0, 0) != 0;
-                if update::preference(on).is_err() {
-                    SendMessageW(item(21), BM_SETCHECK, (!on) as usize, 0);
-                    set(9, "Could not save your update preference.");
-                } else {
-                    set(
-                        9,
-                        if on {
-                            "Automatic updates enabled."
-                        } else {
-                            "Automatic updates disabled."
-                        },
-                    );
-                    set(20, concat!("v", env!("CARGO_PKG_VERSION")));
-                }
-                return 0;
-            }
-            if id == 1 && code == EN_CHANGE && !BUSY.get() {
-                KillTimer(w, 1);
-                INFO.replace(None);
-                SendMessageW(item(4), CB_RESETCONTENT, 0, 0);
-                set(5, "0:00");
-                set(6, "");
-                let channel = transcripts::channel(&text(1)).is_some();
-                set(7, &output_folder().to_string_lossy());
-                for id in [4, 5, 6, 15, 16, 17, 22, 23, 24, 25, 26, 27] {
-                    ShowWindow(
-                        item(id),
-                        if (id >= 22) == channel {
-                            SW_SHOW
-                        } else {
-                            SW_HIDE
-                        },
-                    );
-                }
-                InvalidateRect(w, null(), 1);
-                if channel {
-                    set(
-                        3,
-                        "Channel transcripts   •   Videos, Shorts and archived streams",
-                    );
-                    set(
-                        9,
-                        "Open folder shows the channel files. Run again to skip saved videos.",
-                    );
-                    busy(false);
-                    return 0;
-                }
-                set(3, "");
-                set(9, "Use m:ss or h:mm:ss to trim, or keep the full video.");
-                busy(false);
-                if !text(1).trim().is_empty() {
-                    SetTimer(w, 1, 450, None);
-                }
-            }
-            if code == 0 {
-                match id {
-                    2 => {
-                        SendMessageW(item(1), EM_SETSEL_LOCAL, 0, -1);
-                        SendMessageW(item(1), WM_PASTE, 0, 0);
-                        SetFocus(item(1));
-                    }
-                    8 => browse(w),
-                    10 => {
-                        KillTimer(w, 1);
-                        if BUSY.get() {
-                            CANCEL.store(true, SeqCst);
-                            set(9, "Cancelling…");
-                            EnableWindow(item(10), 0);
-                        } else {
-                            let ready = INFO.with_borrow(|v| v.is_some());
-                            launch(ready)
-                        }
-                    }
-                    11 => {
-                        let p = output_folder();
-                        if fs::create_dir_all(&p).is_ok() {
-                            let _ = Command::new(r"C:\Windows\explorer.exe").arg(p).spawn();
-                        } else {
-                            set(9, "Cannot open that folder.")
-                        }
-                    }
-                    _ => {}
-                }
-            }
-            return 0;
-        }
-        WM_TIMER => {
-            if a == 1 {
-                KillTimer(w, 1);
-                if transcripts::channel(&text(1)).is_none() {
-                    launch(false);
-                }
-                return 0;
-            }
-        }
-        x if x == WM_APP + 1 => {
-            let event = *Box::from_raw(b as *mut Event);
-            match event {
-                Event::Status(s) => {
-                    if !CANCEL.load(SeqCst) {
-                        if let Some(num) = s.strip_prefix("out_time_us=") {
-                            if let Ok(us) = num.parse::<u64>() {
-                                set(
-                                    9,
-                                    &format!(
-                                        "Preparing MP4   {}%",
-                                        (us / 10 / LENGTH.get()).min(100)
-                                    ),
-                                )
-                            }
-                        } else {
-                            set(
-                                9,
-                                &s.replace("[download]", "Downloading")
-                                    .replace("[Merger]", "Combining audio and video"),
-                            )
-                        }
-                    }
-                    return 0;
-                }
-                Event::Ready(i) => {
-                    SendMessageW(item(4), CB_RESETCONTENT, 0, 0);
-                    set(3, &format!("{}   •   {}", clock(i.len), i.title));
-                    for q in &i.res {
-                        SendMessageW(
-                            item(4),
-                            CB_ADDSTRING,
-                            0,
-                            wide(&format!("{q}p")).as_ptr() as isize,
-                        );
-                    }
-                    SendMessageW(item(4), CB_SETCURSEL, 0, 0);
-                    set(6, &clock(i.len));
-                    INFO.replace(Some(i));
-                    set(
-                        9,
-                        "Ready to download   •   Edit the times to trim your clip.",
-                    )
-                }
-                Event::Done(s) => set(9, &s),
-            }
-            busy(false);
-            if CLOSING.get() {
-                DestroyWindow(w);
-            }
-            return 0;
-        }
-        x if x == WM_APP + 2 => {
-            if update::enabled() {
-                set(20, "Update on close");
-            }
-            return 0;
-        }
-        WM_CLOSE => {
-            if BUSY.get() {
-                CLOSING.set(true);
-                CANCEL.store(true, SeqCst);
-                set(9, "Cancelling…");
-                return 0;
-            }
-        }
-        WM_DESTROY => {
-            PostQuitMessage(0);
-            return 0;
-        }
-        WM_PAINT => {
-            let mut ps: PAINTSTRUCT = std::mem::zeroed();
-            let dc = BeginPaint(w, &mut ps);
-            let sc = |v: i32| (v * GetDpiForSystem() as i32 + 48) / 96;
-            let icon = SendMessageW(w, WM_GETICON, ICON_BIG as usize, 0) as HICON;
-            DrawIconEx(
-                dc,
-                sc(28),
-                sc(22),
-                icon,
-                sc(48),
-                sc(48),
-                0,
-                null_mut(),
-                DI_NORMAL,
-            );
-            let frame = |x, y, r, d, col, fill| {
-                let pen = CreatePen(PS_SOLID, 1, col);
-                let bg = CreateSolidBrush(fill);
-                let old = SelectObject(dc, pen as _);
-                let prev = SelectObject(dc, bg as _);
-                RoundRect(dc, sc(x), sc(y), sc(r), sc(d), sc(14), sc(14));
-                SelectObject(dc, old);
-                SelectObject(dc, prev);
-                DeleteObject(pen as _);
-                DeleteObject(bg as _);
-            };
-            frame(28, 125, 460, 165, 0xe3d8cd, 0xffffff);
-            if transcripts::channel(&text(1)).is_some() {
-                frame(28, 239, 204, 279, 0xe3d8cd, 0xffffff);
-            }
-            frame(222, 239, 390, 279, 0xe3d8cd, 0xffffff);
-            frame(408, 239, 576, 279, 0xe3d8cd, 0xffffff);
-            frame(28, 330, 460, 370, 0xfaf6f3, 0xfaf6f3);
-            frame(28, 88, 576, 89, 0xf1ebe6, 0xf1ebe6);
-            EndPaint(w, &ps);
-            return 0;
-        }
-        WM_DRAWITEM => {
-            let d = &*(b as *const DRAWITEMSTRUCT);
-            let dc = d.hDC;
-            let id = d.CtlID as i32;
-            let disabled = d.itemState & ODS_DISABLED != 0;
-            let pressed = d.itemState & ODS_SELECTED != 0;
-            let bg = if id == 10 {
-                if disabled {
-                    0xf6a57d
-                } else if pressed {
-                    0xbb4516
-                } else {
-                    0xed6221
-                }
-            } else if pressed {
-                0xf7decd
-            } else {
-                0xfff2ea
-            };
-            let brush = CreateSolidBrush(bg);
-            let old = SelectObject(dc, brush as _);
-            let pen = SelectObject(dc, GetStockObject(NULL_PEN));
-            let mut r = d.rcItem;
-            FillRect(dc, &r, GetStockObject(WHITE_BRUSH) as HBRUSH);
-            let rad = GetDpiForSystem() as i32 / 6;
-            RoundRect(dc, 0, 0, r.right, r.bottom, rad, rad);
-            SelectObject(dc, old);
-            SelectObject(dc, pen);
-            DeleteObject(brush as _);
-            let prev = SelectObject(dc, SendMessageW(d.hwndItem, WM_GETFONT, 0, 0) as _);
-            SetTextColor(
-                dc,
-                if id == 10 {
-                    0xffffff
-                } else if disabled {
-                    0xb59e8b
-                } else {
-                    0xc34c1b
-                },
-            );
-            SetBkMode(dc, TRANSPARENT as _);
-            DrawTextW(
-                dc,
-                wide(&text(id)).as_ptr(),
-                -1,
-                &mut r,
-                DT_CENTER | DT_VCENTER | DT_SINGLELINE,
-            );
-            if d.itemState & ODS_FOCUS != 0 {
-                InflateRect(&mut r, -4, -4);
-                DrawFocusRect(dc, &r);
-            }
-            SelectObject(dc, prev);
-            return 1;
-        }
-        WM_CTLCOLORSTATIC | WM_CTLCOLOREDIT => {
-            SetBkMode(a as _, TRANSPARENT as i32);
-            let id = GetDlgCtrlID(b as _);
-            SetTextColor(
-                a as _,
-                match id {
-                    9 => 0xb85221,
-                    13 | 18 | 7 => 0x806c59,
-                    _ => 0x392517,
-                },
-            );
-            if id == 7 {
-                SetDCBrushColor(a as _, 0xfaf6f3);
-                return GetStockObject(DC_BRUSH) as isize;
-            }
-            return GetStockObject(WHITE_BRUSH) as isize;
-        }
-        _ => {}
-    }
-    DefWindowProcW(w, m, a, b)
-}
-const EM_SETSEL_LOCAL: u32 = 0xb1;
+include!("desktop.rs");
 fn main() {
     unsafe {
         SetProcessDPIAware();
@@ -1014,16 +597,16 @@ fn main() {
         RegisterClassW(&wc);
         let dpi = GetDpiForSystem() as i32;
         let scale = |v: i32| (v * dpi + 48) / 96;
-        let style = WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
+        let style = WS_OVERLAPPEDWINDOW;
         let mut rect = RECT {
             left: 0,
             top: 0,
-            right: scale(604),
-            bottom: scale(501),
+            right: scale(884),
+            bottom: scale(688),
         };
         AdjustWindowRect(&mut rect, style, 0);
-        let width = rect.right - rect.left;
-        let height = rect.bottom - rect.top;
+        let width = (rect.right - rect.left).min(GetSystemMetrics(SM_CXSCREEN) - 30);
+        let height = (rect.bottom - rect.top).min(GetSystemMetrics(SM_CYSCREEN) - scale(90));
         let w = CreateWindowExW(
             0,
             name.as_ptr(),
@@ -1044,141 +627,6 @@ fn main() {
         WINDOW.store(w as isize, SeqCst);
         let ico = LoadImageW(ins, 1 as _, IMAGE_ICON, scale(48), scale(48), 0);
         SendMessageW(w, WM_SETICON, ICON_BIG as usize, ico as isize);
-        let font = |size: i32, weight: i32| {
-            CreateFontW(
-                -scale(size),
-                0,
-                0,
-                0,
-                weight,
-                0,
-                0,
-                0,
-                1,
-                0,
-                0,
-                5,
-                0,
-                wide("Segoe UI").as_ptr(),
-            )
-        };
-        let regular = font(15, 400);
-        let bold = font(15, 600);
-        let big = font(26, 700);
-        let add = |id: i32, kind: &str, label: &str, x, y, dx, dy, flags: u32, f: HFONT| {
-            let extra = 0;
-            let flags = if kind == "BUTTON" && id != 21 {
-                BS_OWNERDRAW as u32
-            } else {
-                flags
-            };
-            let tab = if kind == "STATIC" { 0 } else { WS_TABSTOP };
-            let h = CreateWindowExW(
-                extra,
-                wide(kind).as_ptr(),
-                wide(label).as_ptr(),
-                WS_CHILD | WS_VISIBLE | tab | flags,
-                scale(x),
-                scale(y),
-                scale(dx),
-                scale(dy),
-                w,
-                id as _,
-                ins,
-                null(),
-            );
-            SendMessageW(h, WM_SETFONT, f as usize, 1);
-            if kind == "EDIT" {
-                SendMessageW(h, 0xd3, 3, 6 | (6 << 16));
-            }
-        };
-        let label = |id, s, x, y, dx, f| add(id, "STATIC", s, x, y, dx, 24, 0x4080, f);
-        add(12, "STATIC", "QuenduDock", 89, 18, 300, 35, 0, big);
-        label(13, "YouTube videos and transcripts", 90, 52, 330, regular);
-        label(14, "Video or channel link", 28, 100, 200, bold);
-        add(
-            1,
-            "EDIT",
-            "",
-            34,
-            135,
-            420,
-            23,
-            ES_AUTOHSCROLL as _,
-            regular,
-        );
-        SendMessageW(
-            item(1),
-            0x1501,
-            1,
-            wide("Paste a video for MP4 or a channel for transcripts").as_ptr() as isize,
-        );
-        add(2, "BUTTON", "Paste", 472, 125, 104, 40, 0, bold);
-        label(3, "", 28, 174, 548, regular);
-        label(15, "Quality", 28, 213, 164, bold);
-        label(16, "Start", 222, 213, 154, bold);
-        label(17, "End", 408, 213, 154, bold);
-        add(
-            4,
-            "COMBOBOX",
-            "",
-            28,
-            239,
-            176,
-            300,
-            CBS_DROPDOWNLIST as u32 | WS_VSCROLL,
-            regular,
-        );
-        SendMessageW(item(4), CB_SETITEMHEIGHT, usize::MAX, scale(34) as isize);
-        add(
-            5,
-            "EDIT",
-            "0:00",
-            228,
-            249,
-            156,
-            23,
-            ES_AUTOHSCROLL as _,
-            regular,
-        );
-        add(
-            6,
-            "EDIT",
-            "",
-            414,
-            249,
-            156,
-            23,
-            ES_AUTOHSCROLL as _,
-            regular,
-        );
-
-        for (id, x, heading, value) in [
-            (22, 28, "Format", "Plain text (.txt)"),
-            (23, 222, "Captions", "Manual or auto"),
-            (24, 408, "Language", "English if available"),
-        ] {
-            label(id, heading, x, 213, 164, bold);
-            label(id + 3, value, x + 10, 249, 150, regular);
-            ShowWindow(item(id), SW_HIDE);
-            ShowWindow(item(id + 3), SW_HIDE);
-        }
-        label(19, "Save to", 28, 306, 200, bold);
-        add(7, "STATIC", "", 40, 340, 406, 22, 0x8080, regular);
-        add(8, "BUTTON", "Change", 472, 330, 104, 40, 0, bold);
-        add(
-            9,
-            "STATIC",
-            "Use m:ss or h:mm:ss to trim, or keep the full video.",
-            28,
-            386,
-            548,
-            46,
-            0x80,
-            regular,
-        );
-        add(10, "BUTTON", "Check link", 28, 427, 360, 46, 0, bold);
-        add(11, "BUTTON", "Open folder", 400, 427, 176, 46, 0, bold);
         let mut path = [0u16; 260];
         let base = if SHGetFolderPathW(
             null_mut(),
@@ -1194,55 +642,20 @@ fn main() {
         } else {
             PathBuf::from(std::env::var_os("USERPROFILE").unwrap_or_default()).join("Videos")
         };
-        SendMessageW(item(6), 0x1501, 1, wide("Full length").as_ptr() as isize);
-        folder(base.join("QuenduDock"));
-        busy(false);
-        add(
-            20,
-            "STATIC",
-            concat!("v", env!("CARGO_PKG_VERSION")),
-            398,
-            21,
-            178,
-            24,
-            2,
-            regular,
-        );
-        add(
-            21,
-            "BUTTON",
-            "Automatic updates",
-            421,
-            49,
-            155,
-            25,
-            BS_AUTOCHECKBOX as _,
-            regular,
-        );
-        let on = update::enabled();
-        SendMessageW(item(21), BM_SETCHECK, on as usize, 0);
-        ShowWindow(w, SW_SHOW);
-        update::start(on);
-        SetFocus(item(1));
-        let mut msg: MSG = std::mem::zeroed();
-        while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
-            if msg.message == WM_CHAR
-                && msg.wParam == 1
-                && [1, 5, 6].iter().any(|id| item(*id) == msg.hwnd)
-            {
-                SendMessageW(msg.hwnd, EM_SETSEL_LOCAL, 0, -1);
-                continue;
-            }
-            if IsDialogMessageW(w, &msg) == 0 {
-                TranslateMessage(&msg);
-                DispatchMessageW(&msg);
-            }
+
+        DIR.replace(base.join("QuenduDock"));
+        if let Err(e) = run_ui(w) {
+            MessageBoxW(
+                w,
+                wide(&format!("QuenduDock needs Microsoft Edge WebView2.\n{e}")).as_ptr(),
+                name.as_ptr(),
+                MB_ICONERROR,
+            );
         }
         CoUninitialize();
         update::finish();
     }
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
