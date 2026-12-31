@@ -33,9 +33,9 @@ Use only media you have permission to download. The app handles one finished vid
 
 Paste a YouTube channel link such as `https://www.youtube.com/@YouTube` and choose **Download transcripts**. A link to a channel tab also scans the whole channel, including Shorts and archived streams. Select **Change** before starting to choose the parent folder.
 
-QuenduDock saves a UTF-8 text file per captioned video in a **Transcripts - …** subfolder. Each file includes the title, link and caption text. It uses available manual or automatic captions, preferring English when available. It downloads no video or audio for this task and cannot transcribe videos without captions.
+QuenduDock saves a UTF-8 text file per captioned video in a **Transcripts - …** subfolder. Each file includes the title, link and caption text. It first checks for original English automatic captions, then checks other available captions for unmatched videos. Two workers process small batches with no fixed delay between videos. **Open folder** opens the channel folder directly. It downloads no video or audio for this task and cannot transcribe videos without captions.
 
-Choose **Cancel** to stop. Use the same channel link and folder again to skip completed files. Keep the video ID in brackets at the end of each filename. Check **report.log** for missing captions or errors. Large channels can take hours. If YouTube limits requests, wait before resuming.
+Choose **Cancel** to stop. Use the same channel link and folder again to skip completed files. Keep the video ID in brackets at the end of each filename. Check **report.log** for missing captions or errors. Download speed depends on YouTube and the network. If YouTube limits requests, wait before resuming.
 
 ## Automatic updates
 

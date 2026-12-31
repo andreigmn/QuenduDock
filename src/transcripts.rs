@@ -117,53 +117,102 @@ fn list(tools: &Tools, channel: &str, limit: Option<&str>) -> R<Vec<String>> {
     Ok(ids)
 }
 
-fn caption(tools: &Tools, id: &str, tmp: &Path) -> R<Option<String>> {
-    let link = format!("https://www.youtube.com/watch?v={id}");
-    let mut title = String::new();
-    execute(
-        tools.youtube().current_dir(tmp).args([
-            "--skip-download",
-            "--no-simulate",
-            "--ignore-no-formats-error",
-            "--write-subs",
-            "--write-auto-subs",
-            "--sub-format",
-            "json3",
-            "--extractor-args",
-            "youtube:skip=translated_subs",
-            "--print",
-            "%(title)j",
-            "-o",
-            "caption.%(ext)s",
-            &link,
-        ]),
-        |line| {
-            if let Ok(t) = serde_json::from_str::<String>(line) {
-                title = t
-            }
-        },
-    )?;
-    for entry in fs::read_dir(tmp).map_err(|e| e.to_string())? {
-        let file = entry.map_err(|e| e.to_string())?.path();
-        if file.extension().is_some_and(|x| x == "json3") {
-            let body = plain(&fs::read(file).map_err(|e| e.to_string())?)?;
-            return Ok(Some(format!("{title}\r\n{link}\r\n\r\n{body}\r\n")));
-        }
-    }
-    Ok(None)
-}
-
-pub fn download(tools: &Tools, channel: &str, base: &Path) -> R<String> {
-    status("Listing channel videos, Shorts and archived streams…");
-    let ids = list(tools, channel, None)?;
+pub fn folder(channel: &str, base: &Path) -> PathBuf {
     let slug = channel
         .trim_start_matches("https://www.youtube.com/")
         .replace('/', "-");
-    let dir = base.join(format!("Transcripts - {slug}"));
+    base.join(format!("Transcripts - {slug}"))
+}
+
+pub fn download(tools: &Tools, channel: &str, base: &Path) -> R<String> {
+    let dir = folder(channel, base);
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    status("Listing channel videos, Shorts and archived streams…");
+    let ids = list(tools, channel, None)?;
     batch(tools, &ids, &dir).map_err(|e| e.to_string())
 }
 
+fn fetch(tools: &Tools, ids: &[&str], tmp: &Path, original: bool) -> R<()> {
+    let mut cmd = tools.youtube();
+    cmd.current_dir(tmp).args([
+        "--skip-download",
+        "--no-simulate",
+        "--ignore-no-formats-error",
+        "--write-subs",
+        "--write-auto-subs",
+        "--sub-format",
+        "json3",
+        "--quiet",
+        "--no-progress",
+        "--sleep-requests",
+        "0",
+        "--sleep-subtitles",
+        "0",
+        "--abort-on-error",
+        "--print-to-file",
+        "after_video:%(.{id,title})j",
+        "%(id)s.meta",
+        "-o",
+        "%(id)s.%(ext)s",
+    ]);
+    if original {
+        cmd.args([
+            "--sub-langs",
+            "en-orig",
+            "--extractor-args",
+            "youtube:skip=hls,dash;player_skip=js",
+        ]);
+    }
+    for id in ids {
+        cmd.arg(format!("https://www.youtube.com/watch?v={id}"));
+    }
+    execute(&mut cmd, |_| {})
+}
+
+fn save(tmp: &Path, id: &str, dir: &Path) -> R<bool> {
+    let prefix = format!("{id}.");
+    for entry in fs::read_dir(tmp).map_err(|e| e.to_string())? {
+        let file = entry.map_err(|e| e.to_string())?;
+        let name = file.file_name();
+        let name = name.to_string_lossy();
+        if !name.starts_with(&prefix) || !name.ends_with(".json3") {
+            continue;
+        }
+        let body = plain(&fs::read(file.path()).map_err(|e| e.to_string())?)?;
+        let meta = fs::read(tmp.join(format!("{id}.meta")))
+            .ok()
+            .and_then(|b| serde_json::from_slice::<Value>(&b).ok());
+        let title = meta
+            .as_ref()
+            .and_then(|m| m["title"].as_str())
+            .unwrap_or(id);
+        let safe: String = title
+            .chars()
+            .take(65)
+            .map(|c| {
+                if c.is_control() || "<>:\"/\\|?*".contains(c) {
+                    '_'
+                } else {
+                    c
+                }
+            })
+            .collect();
+        let dest = dir.join(format!("Video - {} [{id}].txt", safe.trim()));
+        let staged = tmp.join("ready.txt");
+        fs::write(
+            &staged,
+            format!("{title}\r\nhttps://www.youtube.com/watch?v={id}\r\n\r\n{body}\r\n"),
+        )
+        .and_then(|_| fs::rename(staged, dest))
+        .map_err(|e| e.to_string())?;
+        return Ok(true);
+    }
+    Ok(false)
+}
+
+fn limited(s: &str) -> bool {
+    s.contains("HTTP Error 429") || s.contains("Too Many Requests") || s.contains("HTTP 429")
+}
 fn batch(tools: &Tools, ids: &[String], dir: &Path) -> std::io::Result<String> {
     let mut completed = HashSet::new();
     for entry in fs::read_dir(dir)? {
@@ -184,75 +233,93 @@ fn batch(tools: &Tools, ids: &[String], dir: &Path) -> std::io::Result<String> {
         .append(true)
         .open(dir.join("report.log"))?;
     writeln!(report, "\nChannel scan: {} videos", ids.len())?;
-    let (mut saved, mut existing, mut missing, mut failed) = (0, 0, 0, 0);
-    for (i, id) in ids.iter().enumerate() {
-        if CANCEL.load(SeqCst) {
-            return Ok(format!(
-                "Cancelled • {saved} new transcripts saved. Run again to resume."
+    let mut pending: Vec<&str> = ids
+        .iter()
+        .map(String::as_str)
+        .filter(|id| !completed.contains(*id))
+        .collect();
+    let existing = ids.len() - pending.len();
+    let (mut saved, mut missing, mut failed) = (0, 0, 0);
+    // Prefer original English speech, then auto-select for unmatched videos.
+    // Isolate items left unprocessed by a failed group on the last pass.
+    for (original, width) in [(true, 4), (false, 4), (false, 1)] {
+        let mut fallback = Vec::new();
+        for (i, group) in pending.chunks(2 * width).enumerate() {
+            if CANCEL.load(SeqCst) {
+                return Ok(format!("Cancelled • {saved} saved. Run again to resume."));
+            }
+            let stage = if original {
+                "Original captions"
+            } else {
+                "Other captions"
+            };
+            status(&format!(
+                "{stage}   •   Checking {}–{} of {}   •   {} saved",
+                i * 2 * width + 1,
+                i * 2 * width + group.len(),
+                pending.len(),
+                existing + saved
             ));
-        }
-
-        if completed.contains(id) {
-            existing += 1;
-            continue;
-        }
-        status(&format!(
-            "Transcript {} of {}   •   {saved} saved   •   {} skipped",
-            i + 1,
-            ids.len(),
-            existing + missing + failed
-        ));
-        let tmp = dir.join(format!(".qd-{}-{id}", std::process::id()));
-        fs::create_dir(&tmp)?;
-        let result = caption(tools, id, &tmp);
-        let write = if let Ok(Some(body)) = &result {
-            let title: String = body
-                .lines()
-                .next()
-                .unwrap_or("")
-                .chars()
-                .take(65)
-                .map(|c| {
-                    if c.is_control() || "<>:\"/\\|?*".contains(c) {
-                        '_'
-                    } else {
-                        c
+            let tmp = dir.join(format!(".qd-{}-{}", std::process::id(), group[0]));
+            fs::create_dir(&tmp)?;
+            let results = thread::scope(|scope| {
+                let jobs = group
+                    .chunks(width)
+                    .map(|chunk| {
+                        let path = tmp.join(chunk[0]);
+                        scope.spawn(move || {
+                            let result = fs::create_dir(&path)
+                                .map_err(|e| e.to_string())
+                                .and_then(|_| fetch(tools, chunk, &path, original));
+                            (chunk, path, result)
+                        })
+                    })
+                    .collect::<Vec<_>>();
+                jobs.into_iter()
+                    .map(|j| j.join().unwrap())
+                    .collect::<Vec<_>>()
+            });
+            let mut throttle = false;
+            for (chunk, path, result) in results {
+                if let Err(e) = &result {
+                    throttle |= limited(e);
+                    writeln!(report, "Group {}: {e}", chunk.join(", "))?;
+                }
+                for &id in chunk {
+                    let aborted = result.is_err() && !path.join(format!("{id}.meta")).is_file();
+                    match save(&path, id, dir) {
+                        Ok(true) => saved += 1,
+                        Err(e) => {
+                            failed += 1;
+                            writeln!(report, "{id}  {e}")?
+                        }
+                        Ok(false) if original || (aborted && width > 1) => fallback.push(id),
+                        Ok(false) if aborted => {
+                            failed += 1;
+                            writeln!(report, "{id}  Download failed")?
+                        }
+                        Ok(false) => {
+                            missing += 1;
+                            writeln!(report, "{id}  No captions")?
+                        }
                     }
-                })
-                .collect();
-            let dest = dir.join(format!("Video - {} [{id}].txt", title.trim()));
-            let staging = tmp.join("ready.txt");
-            fs::write(&staging, body).and_then(|_| fs::rename(staging, &dest))
-        } else {
-            Ok(())
-        };
-        let _ = fs::remove_dir_all(&tmp);
-        write?;
-        match result {
-            Ok(Some(_)) => saved += 1,
-            Ok(None) => {
-                missing += 1;
-                writeln!(report, "{id}  No captions")?
-            }
-            Err(_) if CANCEL.load(SeqCst) => {
-                return Ok(format!(
-                    "Cancelled • {saved} new transcripts saved. Run again to resume."
-                ))
-            }
-            Err(e) => {
-                failed += 1;
-                writeln!(report, "{id}  {e}")?;
-                if e.contains("429") || e.contains("Too Many Requests") {
-                    return Ok(format!(
-                        "YouTube rate limit • {saved} saved. Try again later to resume."
-                    ));
                 }
             }
+            let _ = fs::remove_dir_all(&tmp);
+            if throttle {
+                return Ok(format!(
+                    "YouTube limited requests. {} files saved. Try again later to resume.",
+                    existing + saved
+                ));
+            }
+            if CANCEL.load(SeqCst) {
+                return Ok(format!("Cancelled • {saved} saved. Run again to resume."));
+            }
         }
+        pending = fallback;
     }
-    Ok(format!("{saved} saved  •  {existing} already saved  •  {missing} without captions  •  {failed} failed\nSee report.log in the channel folder for skipped videos."))
+    Ok(format!("{saved} saved  •  {existing} already saved  •  {missing} without captions  •  {failed} failed\nOpen folder to view transcripts and report.log."))
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -284,6 +351,50 @@ mod tests {
         ] {
             assert_eq!(channel(bad), None)
         }
+    }
+    #[test]
+    fn output_and_limits() {
+        assert_eq!(
+            folder("https://www.youtube.com/@Example", Path::new("base")),
+            Path::new("base").join("Transcripts - @Example")
+        );
+        assert!(limited("HTTP Error 429: Too Many Requests"));
+        assert!(!limited("video abc429XYZ unavailable"));
+    }
+    #[test]
+    fn save_and_resume() {
+        let dir = std::env::temp_dir().join(format!("qd-offline-{}", std::process::id()));
+        let tmp = dir.join("tmp");
+        fs::create_dir(&dir).unwrap();
+        fs::create_dir(&tmp).unwrap();
+        let id = "abcdefghijk";
+        fs::write(
+            tmp.join(format!("{id}.meta")),
+            r#"{"title":"Test: title?"}"#,
+        )
+        .unwrap();
+        fs::write(
+            tmp.join(format!("{id}.en-orig.json3")),
+            br#"{"events":[{"segs":[{"utf8":"caption"}]}]}"#,
+        )
+        .unwrap();
+        assert!(!save(&tmp, "otherid1234", &dir).unwrap());
+        assert!(save(&tmp, id, &dir).unwrap());
+        let file = dir.join("Video - Test_ title_ [abcdefghijk].txt");
+        let text = fs::read_to_string(&file).unwrap();
+        assert!(text.contains(
+            "Test: title?\r\nhttps://www.youtube.com/watch?v=abcdefghijk\r\n\r\ncaption"
+        ));
+        let tools = Tools {
+            yt: PathBuf::new(),
+            ff: PathBuf::new(),
+            node: PathBuf::new(),
+        };
+        assert!(batch(&tools, &[id.to_owned()], &dir)
+            .unwrap()
+            .contains("1 already saved"));
+        assert_eq!(text, fs::read_to_string(file).unwrap());
+        fs::remove_dir_all(dir).unwrap();
     }
     #[test]
     fn captions() {

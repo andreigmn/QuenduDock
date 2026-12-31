@@ -685,12 +685,18 @@ unsafe fn launch(download: bool) {
     });
 }
 unsafe fn folder(p: PathBuf) {
-    set(7, &p.to_string_lossy());
     DIR.replace(p);
+    set(7, &output_folder().to_string_lossy());
+}
+unsafe fn output_folder() -> PathBuf {
+    DIR.with_borrow(|p| match transcripts::channel(&text(1)) {
+        Some(url) => transcripts::folder(&url, p),
+        None => p.clone(),
+    })
 }
 unsafe fn browse(w: HWND) {
     let mut b: BROWSEINFOW = std::mem::zeroed();
-    let title = wide("Choose a download folder");
+    let title = wide("Choose a parent folder for downloads");
     b.hwndOwner = w;
     b.lpszTitle = title.as_ptr();
     b.ulFlags = 0x51;
@@ -735,6 +741,7 @@ unsafe extern "system" fn procwin(w: HWND, m: u32, a: usize, b: isize) -> isize 
                 set(5, "0:00");
                 set(6, "");
                 let channel = transcripts::channel(&text(1)).is_some();
+                set(7, &output_folder().to_string_lossy());
                 for id in [4, 5, 6, 15, 16, 17, 22, 23, 24, 25, 26, 27] {
                     ShowWindow(
                         item(id),
@@ -751,7 +758,10 @@ unsafe extern "system" fn procwin(w: HWND, m: u32, a: usize, b: isize) -> isize 
                         3,
                         "Channel transcripts   •   Videos, Shorts and archived streams",
                     );
-                    set(9,"Saves one text file per video with captions. Run again to skip saved files.");
+                    set(
+                        9,
+                        "Open folder shows the channel files. Run again to skip saved videos.",
+                    );
                     busy(false);
                     return 0;
                 }
@@ -781,13 +791,14 @@ unsafe extern "system" fn procwin(w: HWND, m: u32, a: usize, b: isize) -> isize 
                             launch(ready)
                         }
                     }
-                    11 => DIR.with_borrow(|p| {
-                        if fs::create_dir_all(p).is_ok() {
+                    11 => {
+                        let p = output_folder();
+                        if fs::create_dir_all(&p).is_ok() {
                             let _ = Command::new(r"C:\Windows\explorer.exe").arg(p).spawn();
                         } else {
                             set(9, "Cannot open that folder.")
                         }
-                    }),
+                    }
                     _ => {}
                 }
             }
@@ -1100,7 +1111,7 @@ fn main() {
             item(1),
             0x1501,
             1,
-            wide("Paste a YouTube video, Shorts or channel URL").as_ptr() as isize,
+            wide("Paste a video for MP4 or a channel for transcripts").as_ptr() as isize,
         );
         add(2, "BUTTON", "Paste", 472, 125, 104, 40, 0, bold);
         label(3, "", 28, 174, 548, regular);
