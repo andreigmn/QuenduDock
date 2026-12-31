@@ -29,6 +29,14 @@ QuenduDock is currently available for Windows. These features are planned, with 
 
 Use only media you have permission to download. The app handles one finished video at a time. Live streams and videos requiring sign-in may be unavailable.
 
+### Channel transcripts
+
+Paste a YouTube channel link such as `https://www.youtube.com/@YouTube` and choose **Download transcripts**. A link to a channel tab also scans the whole channel, including Shorts and archived streams. Select **Change** before starting to choose the parent folder.
+
+QuenduDock saves a UTF-8 text file per captioned video in a **Transcripts - …** subfolder. Each file includes the title, link and caption text. It uses available manual or automatic captions, preferring English when available. It downloads no video or audio for this task and cannot transcribe videos without captions.
+
+Choose **Cancel** to stop. Use the same channel link and folder again to skip completed files. Keep the video ID in brackets at the end of each filename. Check **report.log** for missing captions or errors. Large channels can take hours. If YouTube limits requests, wait before resuming.
+
 ## Automatic updates
 
 Starting with **v2.2.0**, QuenduDock checks this repository's latest GitHub release when you open the app and every six hours while it stays open. It never needs a startup task or an administrator account. Turn off **Automatic updates** in the window to disable future checks and installation. This setting is saved in your Windows profile.
@@ -37,7 +45,7 @@ If a newer release is available, the app verifies an ECDSA P-256 signature on th
 
 ## First use and privacy
 
-Pasting a link starts a network request. Processing takes place on your computer. The app downloads the full selected video before trimming, so leave space for the original and the finished clip.
+Pasting a video link starts a network request. Channel scans start when you choose Download transcripts. Processing takes place on your computer. The app downloads the full selected video before trimming, so leave space for the original and the finished clip.
 
 On the first link, QuenduDock uses Windows curl and tar to download and extract missing helpers under `%LOCALAPPDATA%\QuenduDock\tools-v1`. Allow roughly 200 MB of network traffic and 500 MB of free space for setup. It checks SHA-256 hashes for new downloads and can reuse existing Node.js and WinGet FFmpeg installations. Removing the app and its tools-v1 directory leaves saved videos in place.
 
