@@ -2,9 +2,9 @@
 mod compression;
 mod exports;
 mod transcripts;
-#[cfg(not(feature = "store"))]
+#[cfg(not(any(feature = "store", feature = "private")))]
 mod update;
-#[cfg(feature = "store")]
+#[cfg(any(feature = "store", feature = "private"))]
 mod update {
     pub fn enabled() -> bool { false }
     pub fn ready() -> bool { false }
@@ -39,7 +39,10 @@ struct Info {
     len: u64,
     res: Vec<u64>,
     poster: String,
+    frame_source: Option<std::sync::Arc<FrameSource>>,
 }
+mod frame_source;
+use frame_source::FrameSource;
 struct Request {
     silent: bool,
     mp3: bool,
@@ -447,6 +450,7 @@ impl Tools {
                 .replace(['\r', '\n'], " "),
             len,
             res,
+            frame_source: None,
             poster: d["thumbnail"].as_str().unwrap_or("").into(),
         })
     }
@@ -695,7 +699,7 @@ fn main() {
         let mut rect = RECT {
             left: 0,
             top: 0,
-            right: scale(884),
+            right: scale(1156),
             bottom: scale(688),
         };
         AdjustWindowRect(&mut rect, style, 0);
@@ -704,7 +708,7 @@ fn main() {
         let w = CreateWindowExW(
             0,
             name.as_ptr(),
-            wide("QuenduDock").as_ptr(),
+            wide(if cfg!(feature = "private") { "QuenduDock · Private" } else { "QuenduDock" }).as_ptr(),
             style,
             (GetSystemMetrics(SM_CXSCREEN) - width) / 2,
             (GetSystemMetrics(SM_CYSCREEN) - height) / 2,
@@ -751,7 +755,7 @@ fn main() {
             MessageBoxW(w, wide(&e).as_ptr(), name.as_ptr(), MB_ICONERROR);
         }
         CoUninitialize();
-        #[cfg(not(feature = "store"))]
+        #[cfg(not(any(feature = "store", feature = "private")))]
         update::finish();
     }
 }

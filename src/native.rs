@@ -9,6 +9,28 @@ use windows_sys::Win32::{
     System::Registry::*,
     UI::Input::KeyboardAndMouse::*,
 };
+const SCOPES: [(&str, Option<u64>); 7] = [
+    ("Latest 10", Some(10)),
+    ("Latest 25", Some(25)),
+    ("Latest 50", Some(50)),
+    ("Latest 100", Some(100)),
+    ("Latest 200", Some(200)),
+    ("Custom", None),
+    ("Entire channel", Some(0)),
+];
+
+// Only the explicit entire-channel choice may send the unlimited sentinel.
+fn upload_count(scope: usize, input: &str) -> Option<u64> {
+    if let Some(preset) = SCOPES.get(scope)?.1 {
+        return Some(preset);
+    }
+    let input = input.trim();
+    if !input.bytes().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    input.parse::<u32>().ok().filter(|n| *n > 0).map(u64::from)
+}
+
 const DOCS: [&str; 4] = ["txt", "pdf", "docx", "md"];
 unsafe fn copy_text(w: HWND, s: &str) -> bool {
     use windows_sys::Win32::System::{DataExchange::*, Memory::*};
@@ -44,6 +66,8 @@ const START: usize = 1;
 const END: usize = 2;
 const MB: usize = 3;
 const LINKS: usize = 4;
+const COUNT: usize = 5;
+const EDIT_COUNT: usize = 6;
 const LOOKUP: usize = 1;
 const PLAYBACK: usize = 2;
 const RELEASE: usize = 3;
@@ -62,6 +86,9 @@ enum Act {
     Settings,
     Batch,
     History,
+    Scope,
+    Frame,
+    Sidebar,
     Clear,
     Paste,
     Quality,
@@ -99,7 +126,7 @@ use Act as A;
 #[derive(Default)]
 struct Ui {
     w: HWND,
-    edits: [HWND; 5],
+    edits: [HWND; EDIT_COUNT],
     screen: HWND,
     font: HFONT,
     scale: f32,
@@ -138,6 +165,9 @@ struct Ui {
     bytes: u64,
     mode: usize,
     files: Vec<String>,
+    scope: usize,
+    jobs: Vec<(u64,u64)>,
+    collapsed: bool,
     history: Vec<PathBuf>,
     page: usize,
     pending: Vec<String>,
@@ -257,6 +287,28 @@ impl Ui {
         self.error = true;
         self.msg = msg.into();
     }
+    unsafe fn refresh_jobs(&mut self, restore: bool) {
+        self.jobs.clear();
+        if self.tab != 1 { return; }
+        if let Some(ch) = transcripts::channel(&self.link[1]) {
+            self.jobs = DIR.with_borrow(|base| transcripts::unfinished(&transcripts::folder(&ch,base)));
+            if restore {
+                if let Some(&(goal,_)) = self.jobs.first() {
+                    self.scope = SCOPES.iter().position(|s| s.1 == Some(goal))
+                        .unwrap_or_else(|| SCOPES.iter().position(|s| s.1.is_none()).unwrap());
+                    if SCOPES[self.scope].1.is_none() {
+                        self.set(COUNT,&goal.to_string());
+                    }
+                }
+            }
+        }
+    }
+
+    unsafe fn current_job(&self) -> Option<(u64,u64)> {
+        let n = upload_count(self.scope,&self.read(COUNT))?;
+        self.jobs.iter().copied().find(|job| job.0 == n)
+    }
+
     unsafe fn changed(&mut self) {
         if self.tab == 2 {
             return;
@@ -294,6 +346,7 @@ impl Ui {
             self.link[0].clear();
         }
         self.link[self.tab] = s;
+        self.refresh_jobs(true);
         if self.tab == 0 && url(&self.link[0]).is_some() {
             SetTimer(self.w, LOOKUP, 650, None);
         }
@@ -370,6 +423,9 @@ impl Ui {
         }
     }
     unsafe fn receive(&mut self, v: Value) {
+        if v.get("dir").is_some() { self.refresh_jobs(true); }
+        if v["done"] == true { self.refresh_jobs(false); }
+        if let Some(pct) = v["transcriptProgress"].as_f64() { self.pct = pct; }
         if let Some(s) = v["sourceFile"].as_str() {
             self.source = s.into();
             self.bytes = v["bytes"].as_u64().unwrap_or(0);
@@ -392,17 +448,17 @@ impl Ui {
             }
         }
         if let Some(h) = v["history"].as_array() {
-            if self.dialog == A::History {
                 self.history = h
                     .iter()
                     .filter_map(|s| s.as_str().map(PathBuf::from))
                     .take(100)
                     .collect();
                 self.page = 0;
-            }
         }
         if v["missing"] == true {
             self.note = "File moved or deleted.".into();
+        } else if v["revealError"] == true {
+            self.note = "Could not open Explorer.".into();
         }
         if let Some(s) = v["saved"].as_str() {
             if self.files.len() >= 5 {
@@ -545,8 +601,13 @@ impl Ui {
         } else if self.tab == 1 && transcripts::channel(&s).is_none() {
             self.capture(DOCS[self.doc]);
         } else if self.tab == 1 {
+            let Some(limit) = upload_count(self.scope, &self.read(COUNT)) else {
+                self.fail("Enter a whole number greater than zero for the number of transcripts.");
+                self.focus_count();
+                return;
+            };
             self.files.clear();
-            self.run(json!({"op":"channel","link":s}), "Finding channel videos…");
+            self.run(json!({"op":"channel","link":s,"limit":limit}), "Finding channel videos…");
         } else if self.len == 0 {
             self.run(
                 json!({"op":"inspect","link":s}),
@@ -555,6 +616,13 @@ impl Ui {
         } else if self.valid() {
             self.run(json!({"op":"download","link":s,"size":self.res.get(self.quality),"start":clock(self.lo),"end":clock(self.hi),"format":TYPES[self.format]}),"Starting your download…");
         }
+    }
+
+    unsafe fn focus_count(&mut self) {
+        let field = self.edits[COUNT];
+        ShowWindow(field, SW_SHOWNA);
+        SetFocus(field);
+        SendMessageW(field, windows_sys::Win32::UI::Controls::EM_SETSEL, 0, -1);
     }
 
     unsafe fn activate(&mut self, a: Act) {
@@ -618,7 +686,8 @@ impl Ui {
                     }
                 }
             }
-            A::Theme | A::Quality | A::Format | A::BatchFormat => {
+            A::Sidebar => self.collapsed = !self.collapsed,
+            A::Scope | A::Theme | A::Quality | A::Format | A::BatchFormat => {
                 if let Some((r, _)) = self.hits.iter().find(|h| h.1 == a) {
                     self.anchor = *r;
                     self.menu = a;
@@ -626,6 +695,13 @@ impl Ui {
                 }
             }
             A::Option(i) => match menu {
+                A::Scope if i < SCOPES.len() => {
+                    self.scope = i;
+                    self.msg.clear();
+                    if SCOPES[i].1.is_none() {
+                        self.focus_count();
+                    }
+                },
                 A::Theme if i < 3 => {
                     self.theme = i;
                     self.theme();
@@ -650,7 +726,7 @@ impl Ui {
                 }
             }
             A::Close => {
-                self.history = vec![];
+                self.note.clear();
                 self.dialog = A::None;
             }
             A::Clear | A::Paste => {
@@ -670,6 +746,14 @@ impl Ui {
             A::Preset(n) => {
                 self.set(MB, &n.to_string());
                 self.msg.clear();
+            }
+            A::Frame if self.cached && self.player.is_some() => {
+                if self.playing {
+                    self.pos = self.player.as_ref().and_then(|p| p.position()).unwrap_or(self.pos);
+                    self.pause();
+                }
+                let ms = self.pos.min(self.len.saturating_sub(1));
+                self.run(json!({"op":"frame","ms":ms,"link":self.link[0].trim()}), "Reading the full-resolution frame near the playhead…");
             }
             A::Play if self.valid() => {
                 if self.cached {
@@ -715,7 +799,8 @@ impl Ui {
             A::Erase => handle(json!({"op":"clearHistory"})),
             A::File(i) => {
                 if let Some(p) = self.history.get(i) {
-                    handle(json!({"op":"openMedia","path":p}))
+                    self.note.clear();
+                    handle(json!({"op":"reveal","path":p}))
                 }
             }
             A::Prev => self.page = self.page.saturating_sub(1),
@@ -724,7 +809,7 @@ impl Ui {
             A::CheckUpdates => {
                 self.checking = true;
                 self.check_status.clear();
-                #[cfg(not(feature = "store"))]
+                #[cfg(not(any(feature = "store", feature = "private")))]
                 update::check(true);
             }
             A::Discord => handle(json!({"op":"discord"})),
@@ -868,7 +953,7 @@ impl Ui {
                 self.activate(A::Pause)
             }
             38 | 40 if self.menu != A::None => {
-                let n = if self.menu == A::Quality {
+                let n = if self.menu == A::Scope { SCOPES.len() } else if self.menu == A::Quality {
                     self.res.len()
                 } else {
                     3
@@ -1035,7 +1120,7 @@ unsafe extern "system" fn procwin(w: HWND, m: u32, a: usize, b: isize) -> isize 
         WM_COMMAND => {
             let id = a & 65535;
             let code = a >> 16;
-            if (100..105).contains(&id) {
+            if (100..100 + EDIT_COUNT).contains(&id) {
                 with_ui(|u| {
                     let i = id - 100;
                     if code == EN_CHANGE as usize && !BUSY.get() {
@@ -1043,7 +1128,7 @@ unsafe extern "system" fn procwin(w: HWND, m: u32, a: usize, b: isize) -> isize 
                             u.changed();
                         } else if i == START && u.tab == 1 {
                             u.offset = 0;
-                        } else if i == MB {
+                        } else if i == MB || i == COUNT {
                             u.msg.clear();
                         }
                     }
@@ -1188,6 +1273,7 @@ unsafe fn native_loop(w: HWND) -> R<()> {
     }
     let mut u = Ui {
         w,
+        history: history(),
         mode: 1,
         volume: 100,
         updates: update::enabled(),
@@ -1201,9 +1287,10 @@ unsafe fn native_loop(w: HWND) -> R<()> {
         msg: "Save videos you own or have permission to download.".into(),
         ..Default::default()
     };
-    for i in 0..6 {
+    for i in 0..=EDIT_COUNT {
         let style = match i {
-            5 => WS_CLIPSIBLINGS,
+            EDIT_COUNT => WS_CLIPSIBLINGS,
+            COUNT => ES_NUMBER as u32 | ES_AUTOHSCROLL as u32,
             LINKS => {
                 ES_MULTILINE as u32 | ES_AUTOVSCROLL as u32 | ES_WANTRETURN as u32 | WS_VSCROLL
             }
@@ -1211,7 +1298,7 @@ unsafe fn native_loop(w: HWND) -> R<()> {
         };
         let child = CreateWindowExW(
             0,
-            wide(if i == 5 { "STATIC" } else { "EDIT" }).as_ptr(),
+            wide(if i == EDIT_COUNT { "STATIC" } else { "EDIT" }).as_ptr(),
             null(),
             WS_CHILD | style,
             0,
@@ -1226,7 +1313,7 @@ unsafe fn native_loop(w: HWND) -> R<()> {
         if child.is_null() {
             return Err("Could not create Windows controls.".into());
         }
-        if i == 5 {
+        if i == EDIT_COUNT {
             u.screen = child;
         } else {
             u.edits[i] = child;
@@ -1250,7 +1337,7 @@ unsafe fn native_loop(w: HWND) -> R<()> {
     UI.replace(Some(u));
     ShowWindow(w, SW_SHOW);
     UpdateWindow(w);
-    #[cfg(not(feature = "store"))]
+    #[cfg(not(any(feature = "store", feature = "private")))]
     update::start(update::enabled());
     let mut msg: MSG = std::mem::zeroed();
     while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
@@ -1285,6 +1372,18 @@ unsafe fn native_loop(w: HWND) -> R<()> {
 #[cfg(test)]
 mod native_tests {
     use super::*;
+    #[test]
+    fn upload_choices() {
+        let custom = SCOPES.iter().position(|s| s.1.is_none()).unwrap();
+        assert_eq!(upload_count(custom,"37"), Some(37));
+        assert_eq!(upload_count(custom,"1"), Some(1));
+        for bad in ["","0","-3","3.7","37a","99999999999999"] {
+            assert_eq!(upload_count(custom,bad), None);
+        }
+        assert_eq!(upload_count(0,"37"), Some(10));
+        assert_eq!(upload_count(SCOPES.len()-1,"37"), Some(0));
+    }
+
     #[test]
     fn slider_roundtrips_all_limits() {
         assert_eq!(mb_at(0.), 1);

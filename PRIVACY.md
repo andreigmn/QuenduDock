@@ -4,7 +4,7 @@ QuenduDock runs on your PC. It does not require a QuenduDock account or include 
 
 ## Local files
 
-QuenduDock saves media and exports to your selected folder. It stores preferences, downloaded tools and up to 100 recent media paths on this PC. Use Clear history to remove recent paths. Clearing history leaves your files in place. Delete saved files and channel reports separately in Explorer. Preview and processing can create temporary copies. Compression runs locally once the tools are available.
+QuenduDock saves media and exports to your selected folder. It stores preferences, downloaded tools and up to 100 recent media paths on this PC. Use Clear history to remove recent paths. Clearing history leaves your files in place. Delete saved files and channel reports separately in Explorer. Channel exports store progress in .quendudock-jobs inside the channel folder. Preview and processing can create temporary copies. Saving a frame requests media ranges or segments and can keep the stream URL and headers in memory for up to five minutes. Compression runs locally once the tools are available.
 
 ## Network connections
 

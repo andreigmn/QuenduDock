@@ -19,13 +19,105 @@ fn save(file: NamedTempFile, base: &Path, stem: &str, ext: &str) -> R<String> {
             format!("{stem} ({i}).{ext}")
         };
         match file.persist_noclobber(base.join(&name)) {
-            Ok(_) => return Ok(name),
+            Ok(_) => {
+                remember_path(base.join(&name));
+                return Ok(name);
+            }
             Err(e) if e.error.kind() == std::io::ErrorKind::AlreadyExists => file = e.file,
             Err(e) => return Err(err(e)),
         }
     }
     Err("Choose another destination.".into())
 }
+pub fn frame(
+    ffmpeg: &Path,
+    source: &FrameSource,
+    base: &Path,
+    ms: u64,
+    min_resolution: u64,
+) -> R<(String, u32, u32)> {
+    let mut ff = command(ffmpeg);
+    source.configure(&mut ff)?;
+    render_frame(
+        &mut ff,
+        std::ffi::OsStr::new(&source.url),
+        base,
+        ms,
+        min_resolution,
+    )
+}
+
+pub(super) fn render_frame(
+    ff: &mut Command,
+    source: &std::ffi::OsStr,
+    base: &Path,
+    ms: u64,
+    min_resolution: u64,
+) -> R<(String, u32, u32)> {
+    fs::create_dir_all(base).map_err(err)?;
+    let png = NamedTempFile::new_in(base).map_err(err)?;
+    // The displayed frame begins at or before the playhead. Reverse a short
+    // decoded interval to take its last frame, including on variable-rate video.
+    let start = ms.saturating_sub(350);
+    let span = ms - start;
+    let filter = format!("settb=AVTB,trim=end_pts={},reverse", span * 1000 + 1);
+    execute(
+        ff.args([
+                "-nostdin",
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-y",
+                "-ss",
+            ])
+            .arg(format!("{:.3}", start as f64 / 1000.))
+            .args(["-threads", "2", "-t", "0.6", "-i"])
+            .arg(source)
+            .args([
+                "-map",
+                "0:v:0",
+                "-an",
+                "-vf",
+                &filter,
+                "-frames:v",
+                "1",
+                "-c:v",
+                "png",
+                "-f",
+                "image2",
+                "-update",
+                "1",
+            ])
+            .arg(png.path()),
+        |_| {},
+    ).map_err(|e| if CANCEL.load(SeqCst) { e } else {
+        "Could not read the selected frame at full resolution. Try another position or refresh the link.".to_owned()
+    })?;
+    if png.as_file().metadata().map_err(err)?.len() == 0 {
+        return Err("No frame found at that time. Try a nearby position.".into());
+    }
+    let mut header = [0u8; 24];
+    fs::File::open(png.path())
+        .and_then(|mut f| f.read_exact(&mut header))
+        .map_err(err)?;
+    if &header[..8] != b"\x89PNG\r\n\x1a\n" {
+        return Err("Invalid frame image.".into());
+    }
+    let width = u32::from_be_bytes(header[16..20].try_into().unwrap());
+    let height = u32::from_be_bytes(header[20..24].try_into().unwrap());
+    if u64::from(width.min(height)) < min_resolution {
+        return Err(format!("Expected at least {min_resolution}p but received {width} × {height}. Check the link again."));
+    }
+    let stem = format!(
+        "Frame - {:02}-{:02}-{:02}.{:03}",
+        ms / 3600000,
+        ms / 60000 % 60,
+        ms / 1000 % 60,
+        ms % 1000
+    );
+    Ok((save(png, base, &stem, "png")?, width, height))
+}
+
 fn archive_entry<W: Write + Seek>(zip: &mut ZipWriter<W>, name: &str, data: &[u8]) -> R<()> {
     zip.start_file(
         name,
@@ -384,6 +476,45 @@ pub fn slides(input: &str, base: &Path) -> R<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    #[ignore = "Uses installed FFmpeg"]
+    fn preview_frames() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = dir.path();
+        let video = base.join("preview.mp4");
+        let ff = Tools::locate(true, true).unwrap().ff;
+        execute(
+            command(&ff)
+                .args([
+                    "-loglevel",
+                    "error",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "testsrc2=size=320x180:rate=10:duration=2",
+                    "-c:v",
+                    "libx264",
+                ])
+                .arg(&video),
+            |_| {},
+        )
+        .unwrap();
+        let capture = |ms| {
+            let (name, _, _) = render_frame(&mut command(&ff), video.as_os_str(), base, ms, 180)
+                .unwrap_or_else(|e| panic!("{ms}: {e}"));
+            let data = fs::read(base.join(&name)).unwrap();
+            assert_eq!(&data[1..4], b"PNG");
+            assert_eq!(&data[16..24], &[0, 0, 1, 64, 0, 0, 0, 180]);
+            (name, data)
+        };
+        let (first, a) = capture(0);
+        let (second, b) = capture(0);
+        assert_ne!(first, second);
+        assert_eq!(a, b);
+        assert_eq!(capture(1050).1, capture(1099).1);
+        assert_ne!(capture(1050).1, capture(1100).1);
+        assert_ne!(a, capture(1999).1);
+    }
     #[test]
     fn formats() {
         let dir = tempfile::tempdir().unwrap();

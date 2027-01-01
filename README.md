@@ -2,13 +2,17 @@
 
 # QuenduDock
 
-## Native Windows · v2.7.0
+## Native Windows · v2.8.0
 
-Run the included **QuenduDock.exe**. The Rust interface uses Win32, GDI+ and Windows Media Foundation. No embedded browser or WebView2 runtime is required. Media playback requires the Windows media components. Your history, helper tools and update settings carry over from earlier versions. Its appearance preference is stored in %LOCALAPPDATA%\QuenduDock\appearance.txt. It starts in System mode. This release checks for signed stable updates.
+[Download the Windows x64 ZIP](https://github.com/andreigmn/QuenduDock/releases/latest/download/QuenduDock-Windows-x64.zip) and extract it to a writable folder. Run the included **QuenduDock.exe**. The Rust interface uses Win32, GDI+ and Windows Media Foundation. No embedded browser or WebView2 runtime is required. Media playback requires the Windows media components. Your history, helper tools and update settings carry over from earlier versions. Its appearance preference is stored in %LOCALAPPDATA%\QuenduDock\appearance.txt. It starts in System mode. This release checks for signed stable updates.
 
 Save YouTube videos, Shorts and public TikTok videos as MP4, silent MP4 or MP3 files. Choose a resolution, set optional trim times, and save the result on your PC.
 
 **Windows 10 or 11 x64** · **Rust and Win32** · **[MIT code](LICENSE)** · **[Brand policy](BRANDING.md)**
+
+## Save a frame
+
+Choose **Save frame** in the regular or fullscreen video preview. Playback pauses and the app saves a timestamped PNG using the highest advertised resolution, independent of the MP4 setting. It requests ranges or segments near the playhead. Transfer size varies and streams without seek support may fail. Playback still uses a temporary preview.
 
 ## Local compression and appearance
 
@@ -48,11 +52,11 @@ Choose **Slides**, paste a public TikTok photo link and select **Download ZIP**.
 
 ### YouTube channels in Transcripts
 
-Paste a YouTube channel link such as `https://www.youtube.com/@YouTube` and choose **Download transcripts**. A link to a channel tab also scans the whole channel, including Shorts and archived streams. Select **Change** before starting to choose the parent folder.
+Paste a YouTube channel link such as `https://www.youtube.com/@YouTube` and choose a preset, **Custom** or **Entire channel**, then **Download transcripts**. A numeric goal counts new TXT files. QuenduDock can scan more uploads to skip missing captions and existing files. Select **Change** before starting to choose the parent folder.
 
 QuenduDock saves a UTF-8 text file per captioned video in a **Transcripts - …** subfolder. Each file includes the title, link and caption text. It first checks for original English automatic captions, then checks other available captions for unmatched videos. Two workers process small batches with no fixed delay between videos. **Open folder** opens the channel folder directly. It downloads no video or audio for this task and cannot transcribe videos without captions.
 
-Choose **Cancel** to stop. Use the same channel link and folder again to skip completed files. Keep the video ID in brackets at the end of each filename. Check **report.log** for missing captions or errors. Download speed depends on YouTube and the network. If YouTube limits requests, wait before resuming.
+Choose **Cancel** to stop. Use the same channel, goal and folder to resume. Keep the .quendudock-jobs folder alongside your exports so the app remembers progress. Keep the video ID in brackets at the end of each filename. Check **report.log** for missing captions or errors. Download speed depends on YouTube and the network. If YouTube limits requests, wait before resuming.
 
 ## Updates
 

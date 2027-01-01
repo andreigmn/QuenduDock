@@ -50,17 +50,21 @@ fn history() -> Vec<PathBuf> {
 }
 fn remember(base: &Path, result: &str) {
     if let Some(name) = result.strip_prefix("Saved  •  ") {
+        remember_path(base.join(name));
+    }
+}
+fn remember_path(path: PathBuf) {
+        if cfg!(test) { return; }
         let file = history_file();
         let mut list = history();
-        let path = base.join(name);
+
         list.retain(|p| p != &path);
         list.insert(0, path);
         list.truncate(100);
         let _ = fs::create_dir_all(file.parent().unwrap());
         if let Ok(bytes) = serde_json::to_vec(&list) {
-            let _ = fs::write(file, bytes);
+            if fs::write(file, bytes).is_ok() { notify(json!({"history":list})); }
         }
-    }
 }
 fn batch(v: &Value, base: PathBuf) -> R<Value> {
     let links = v["links"]
@@ -119,7 +123,7 @@ fn task(v: Value, base: PathBuf) -> R<Value> {
     }
     if op == "channel" {
         let ch = transcripts::channel(input).ok_or("Paste a YouTube channel link or @handle.")?;
-        return transcripts::download(&Tools::find(false)?, &ch, &base)
+        return transcripts::download(&Tools::find(false)?, &ch, &base, v["limit"].as_u64().filter(|n| *n > 0))
             .map(|s| json!({"message":s}));
     }
     let u = url(input).ok_or("Use a YouTube, Shorts or TikTok video link.")?;
@@ -162,6 +166,28 @@ fn task(v: Value, base: PathBuf) -> R<Value> {
         .clone()
         .filter(|i| i.url == u)
         .ok_or("Please check the link first.")?;
+    if op == "frame" {
+        let ms = v["ms"].as_u64().filter(|&t| t < i.len).ok_or("Missing frame position.")?;
+        let q = *i.res.first().ok_or("No video quality available.")?;
+        status(&format!("Reading {q}p video near {}…",clock(ms)));
+        let source = if let Some(cached) = i.frame_source.filter(|s| s.fresh()) {
+            cached
+        } else {
+            let source = std::sync::Arc::new(FrameSource::resolve(tools.youtube().arg(&u), q)?);
+            if let Some(current) = INFO.lock().unwrap().as_mut().filter(|info| info.url == u) {
+                current.frame_source = Some(source.clone());
+            }
+            source
+        };
+        let result = exports::frame(&tools.ff, &source, &base, ms, q);
+        if result.is_err() {
+            if let Some(current) = INFO.lock().unwrap().as_mut().filter(|info| info.url == u) {
+                current.frame_source = None;
+            }
+        }
+        let (name,width,height) = result?;
+        return Ok(json!({"message": format!("Saved {width} × {height} PNG • {name}")}));
+    }
     let preview = op == "preview";
     let (size, start, end) = if preview {
         (
@@ -221,24 +247,12 @@ fn handle(v: Value) {
             }
             notify(json!({"history":history()}));
         }
-        "openMedia" => {
+        "reveal" => {
             let p = PathBuf::from(v["path"].as_str().unwrap_or(""));
-            if history().contains(&p)
-                && p.is_file()
-                && matches!(p.extension().and_then(|x| x.to_str()), Some("mp3" | "mp4"))
-            {
-                unsafe {
-                    ShellExecuteW(
-                        null_mut(),
-                        wide("open").as_ptr(),
-                        wide(&p.to_string_lossy()).as_ptr(),
-                        null(),
-                        null(),
-                        SW_SHOWNORMAL,
-                    );
-                }
-            } else {
+            if !history().contains(&p) || !p.is_absolute() || !p.is_file() {
                 notify(json!({"missing":true}));
+            } else if Command::new(r"C:\Windows\explorer.exe").arg("/select,").arg(p).spawn().is_err() {
+                notify(json!({"revealError":true}));
             }
         }
         "discord" => unsafe {
@@ -253,7 +267,7 @@ fn handle(v: Value) {
         },
         "chooseVideo" if !BUSY.get() => compression::pick(),
         "cancel" => CANCEL.store(true, SeqCst),
-        #[cfg(not(feature = "store"))]
+        #[cfg(not(any(feature = "store", feature = "private")))]
         "installUpdate" => {
             if !BUSY.get() && !CLOSING.get() && update::request_restart() {
                 CLOSING.set(true);
@@ -266,7 +280,7 @@ fn handle(v: Value) {
                 );
             }
         }
-        #[cfg(not(feature = "store"))]
+        #[cfg(not(any(feature = "store", feature = "private")))]
         "updates" => {
             let failed = update::preference(v["on"] == true).is_err();
             notify(json!({"ready":update::ready(),"updates":update::enabled()}));
@@ -292,7 +306,7 @@ fn handle(v: Value) {
                 status("Could not open that folder.")
             }
         }
-        "compress" | "batch" | "inspect" | "download" | "preview" | "channel" | "transcript"
+        "frame" | "compress" | "batch" | "inspect" | "download" | "preview" | "channel" | "transcript"
         | "slides"
             if !BUSY.replace(true) =>
         {

@@ -104,24 +104,61 @@ pub(super) fn prefer_ipv4<T>(mut attempt: impl FnMut(bool) -> R<T>) -> R<T> {
         result => result,
     }
 }
-fn list(tools: &Tools, channel: &str, limit: Option<&str>) -> R<Vec<String>> {
+// Use a single chronological uploads playlist across videos, Shorts and streams.
+fn uploads(tools: &Tools, channel: &str, ipv4: bool) -> R<String> {
+    let mut cmd = tools.youtube();
+    if ipv4 {
+        cmd.arg("--force-ipv4");
+    }
+    let mut result = None;
+    execute(
+        cmd.args([
+            "--yes-playlist",
+            "--flat-playlist",
+            "--playlist-end",
+            "1",
+            "--print",
+            "playlist:channel_id",
+            channel,
+        ]),
+        |id| {
+            if id.len() == 24
+                && id.starts_with("UC")
+                && id
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
+            {
+                result = Some(format!(
+                    "https://www.youtube.com/playlist?list=UU{}",
+                    &id[2..]
+                ));
+            }
+        },
+    )?;
+    result.ok_or_else(|| "Could not find this channel’s uploads playlist.".into())
+}
+
+fn list(tools: &Tools, channel: &str, limit: Option<u64>) -> R<Vec<String>> {
     prefer_ipv4(|ipv4| {
         let mut cmd = tools.youtube();
         if ipv4 {
             cmd.arg("--force-ipv4");
         }
         cmd.args(["--yes-playlist", "--flat-playlist", "--print", "id"]);
-        if let Some(n) = limit {
-            cmd.args(["--playlist-end", n]);
-        }
-        let mut seen = HashSet::new();
+        let source = if let Some(n) = limit {
+            cmd.arg("--playlist-end").arg(n.to_string());
+            uploads(tools, channel, ipv4)?
+        } else {
+            channel.to_owned()
+        };
+        // Preserve playlist positions here. The scanner deduplicates across progressively larger windows.
         let mut ids = Vec::new();
-        execute(cmd.arg(channel), |id| {
-            if id.len() == 11
+        execute(cmd.arg(source), |id| {
+            if limit.is_none_or(|n| ids.len() < n as usize)
+                && id.len() == 11
                 && id
                     .bytes()
                     .all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
-                && seen.insert(id.to_owned())
             {
                 ids.push(id.to_owned());
             }
@@ -140,12 +177,16 @@ pub fn folder(channel: &str, base: &Path) -> PathBuf {
     base.join(format!("Transcripts - {slug}"))
 }
 
-pub fn download(tools: &Tools, channel: &str, base: &Path) -> R<String> {
+pub fn download(tools: &Tools, channel: &str, base: &Path, limit: Option<u64>) -> R<String> {
     let dir = folder(channel, base);
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     status("Listing channel videos, Shorts and archived streams…");
-    let ids = list(tools, channel, None)?;
-    batch(tools, &ids, &dir).map_err(|e| e.to_string())
+    scan(
+        &dir,
+        limit,
+        |end| list(tools, channel, end),
+        |ids, path, original| fetch(tools, ids, path, original),
+    )
 }
 
 fn fetch(tools: &Tools, ids: &[&str], tmp: &Path, original: bool) -> R<()> {
@@ -224,8 +265,9 @@ fn save(tmp: &Path, id: &str, dir: &Path) -> R<bool> {
             &staged,
             format!("{title}\r\nhttps://www.youtube.com/watch?v={id}\r\n\r\n{body}\r\n"),
         )
-        .and_then(|_| fs::rename(staged, dest))
+        .and_then(|_| fs::rename(staged, &dest))
         .map_err(|e| e.to_string())?;
+        remember_path(dest);
         notify(json!({"saved":title}));
         return Ok(true);
     }
@@ -235,7 +277,83 @@ fn save(tmp: &Path, id: &str, dir: &Path) -> R<bool> {
 fn limited(s: &str) -> bool {
     s.contains("HTTP Error 429") || s.contains("Too Many Requests") || s.contains("HTTP 429")
 }
-fn batch(tools: &Tools, ids: &[String], dir: &Path) -> std::io::Result<String> {
+#[cfg(test)]
+fn batch(tools: &Tools, ids: &[String], dir: &Path) -> R<String> {
+    scan(
+        dir,
+        None,
+        |_| Ok(ids.to_vec()),
+        |ids, path, original| fetch(tools, ids, path, original),
+    )
+}
+
+fn scan(
+    dir: &Path,
+    target: Option<u64>,
+    mut listing: impl FnMut(Option<u64>) -> R<Vec<String>>,
+    fetch_group: impl Fn(&[&str], &Path, bool) -> R<()> + Sync,
+) -> R<String> {
+    scan_inner(dir, target, &mut listing, &fetch_group).map_err(|e| e.to_string())
+}
+
+// Each finite job owns a journal inside this channel's output directory.
+// '+' is a committed TXT and '-' is a confirmed absence of captions.
+// Never mark cancelled or throttled requests as missing.
+fn journal(dir: &Path, goal: u64) -> PathBuf {
+    dir.join(".quendudock-jobs").join(format!("{goal}.log"))
+}
+
+fn read_job(path: &Path) -> std::io::Result<(HashSet<String>, HashSet<String>)> {
+    let mut saved = HashSet::new();
+    let mut skipped = HashSet::new();
+    for line in fs::read_to_string(path)?.lines() {
+        if let Some(id) = line.strip_prefix('+') {
+            saved.insert(id.to_owned());
+        }
+        if let Some(id) = line.strip_prefix('-') {
+            skipped.insert(id.to_owned());
+        }
+    }
+    Ok((saved, skipped))
+}
+
+pub fn unfinished(dir: &Path) -> Vec<(u64, u64)> {
+    let mut jobs = Vec::new();
+    if let Ok(entries) = fs::read_dir(dir.join(".quendudock-jobs")) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let Some(goal) = path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .and_then(|s| s.parse::<u32>().ok())
+                .map(u64::from)
+            else {
+                continue;
+            };
+            if goal == 0 || path != journal(dir, goal) {
+                continue;
+            }
+            if let Ok((saved, _)) = read_job(&path) {
+                let count = saved.len() as u64;
+                if count < goal {
+                    jobs.push((
+                        entry.metadata().and_then(|m| m.modified()).ok(),
+                        (goal, count),
+                    ));
+                }
+            }
+        }
+    }
+    jobs.sort_by_key(|j| std::cmp::Reverse(j.0));
+    jobs.into_iter().map(|j| j.1).collect()
+}
+
+fn scan_inner(
+    dir: &Path,
+    target: Option<u64>,
+    listing: &mut impl FnMut(Option<u64>) -> R<Vec<String>>,
+    fetch_group: &(impl Fn(&[&str], &Path, bool) -> R<()> + Sync),
+) -> std::io::Result<String> {
     let mut completed = HashSet::new();
     for entry in fs::read_dir(dir)? {
         let entry = entry?;
@@ -254,93 +372,207 @@ fn batch(tools: &Tools, ids: &[String], dir: &Path) -> std::io::Result<String> {
         .create(true)
         .append(true)
         .open(dir.join("report.log"))?;
-    writeln!(report, "\nChannel scan: {} videos", ids.len())?;
-    let mut pending: Vec<&str> = ids
-        .iter()
-        .map(String::as_str)
-        .filter(|id| !completed.contains(*id))
-        .collect();
-    let existing = ids.len() - pending.len();
-    let (mut saved, mut missing, mut failed) = (0, 0, 0);
-    // Prefer original English speech, then auto-select for unmatched videos.
-    // Isolate items left unprocessed by a failed group on the last pass.
-    for (original, width) in [(true, 4), (false, 4), (false, 1)] {
-        let mut fallback = Vec::new();
-        for (i, group) in pending.chunks(2 * width).enumerate() {
-            if CANCEL.load(SeqCst) {
-                return Ok(format!("Cancelled • {saved} saved. Run again to resume."));
-            }
-            let stage = if original {
-                "Original captions"
+    let mut seen = HashSet::new();
+    let (mut saved, mut missing, mut failed, mut existing) = (0u64, 0u64, 0u64, 0u64);
+    let goal = target.unwrap_or(u64::MAX);
+    let mut job = None;
+    if let Some(n) = target {
+        let path = journal(dir, n);
+        fs::create_dir_all(path.parent().unwrap())?;
+        if path.try_exists()? {
+            let (mut prior, skipped) = read_job(&path)?;
+            prior.retain(|id| completed.contains(id));
+            if prior.len() as u64 >= n {
+                fs::remove_file(&path)?;
             } else {
-                "Other captions"
-            };
-            status(&format!(
-                "{stage}   •   Checking {}–{} of {}   •   {} saved",
-                i * 2 * width + 1,
-                i * 2 * width + group.len(),
-                pending.len(),
-                existing + saved
-            ));
-            let tmp = dir.join(format!(".qd-{}-{}", std::process::id(), group[0]));
-            fs::create_dir(&tmp)?;
-            let results = thread::scope(|scope| {
-                let jobs = group
-                    .chunks(width)
-                    .map(|chunk| {
-                        let path = tmp.join(chunk[0]);
-                        scope.spawn(move || {
-                            let result = fs::create_dir(&path)
-                                .map_err(|e| e.to_string())
-                                .and_then(|_| fetch(tools, chunk, &path, original));
-                            (chunk, path, result)
-                        })
-                    })
-                    .collect::<Vec<_>>();
-                jobs.into_iter()
-                    .map(|j| j.join().unwrap())
-                    .collect::<Vec<_>>()
-            });
-            let mut throttle = false;
-            for (chunk, path, result) in results {
-                if let Err(e) = &result {
-                    throttle |= limited(e);
-                    writeln!(report, "Group {}: {e}", chunk.join(", "))?;
+                saved = prior.len() as u64;
+                missing = skipped.len() as u64;
+                seen.extend(prior.iter().cloned());
+                seen.extend(skipped.iter().cloned());
+                // Reconcile any files removed since the previous run.
+                let mut tmp = tempfile::NamedTempFile::new_in(path.parent().unwrap())?;
+                for id in prior {
+                    writeln!(tmp, "+{id}")?;
                 }
-                for &id in chunk {
-                    let aborted = result.is_err() && !path.join(format!("{id}.meta")).is_file();
-                    match save(&path, id, dir) {
-                        Ok(true) => saved += 1,
-                        Err(e) => {
-                            failed += 1;
-                            writeln!(report, "{id}  {e}")?
-                        }
-                        Ok(false) if original || (aborted && width > 1) => fallback.push(id),
-                        Ok(false) if aborted => {
-                            failed += 1;
-                            writeln!(report, "{id}  Download failed")?
-                        }
-                        Ok(false) => {
-                            missing += 1;
-                            writeln!(report, "{id}  No captions")?
-                        }
-                    }
+                for id in skipped {
+                    writeln!(tmp, "-{id}")?;
                 }
-            }
-            let _ = fs::remove_dir_all(&tmp);
-            if throttle {
-                return Ok(format!(
-                    "YouTube limited requests. {} files saved. Try again later to resume.",
-                    existing + saved
-                ));
-            }
-            if CANCEL.load(SeqCst) {
-                return Ok(format!("Cancelled • {saved} saved. Run again to resume."));
+                tmp.persist(&path).map_err(|e| e.error)?;
             }
         }
-        pending = fallback;
+        job = Some(
+            fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(path)?,
+        );
     }
-    Ok(format!("{saved} saved  •  {existing} already saved  •  {missing} without captions  •  {failed} failed\nOpen folder to view transcripts and report.log."))
+    let mut end = target.map(|n| n.clamp(50, 500));
+    let progress = |n: u64| match target {
+        Some(t) => format!("{n} of {t} saved"),
+        None => format!("{n} saved"),
+    };
+    writeln!(report, "\nChannel scan • {}", progress(saved))?;
+    let report_progress = |count: u64| {
+        if let Some(target) = target {
+            notify(json!({"transcriptProgress": 100.0 * count as f64 / target as f64}));
+        }
+    };
+    report_progress(saved);
+    while saved < goal {
+        if CANCEL.load(SeqCst) {
+            return Ok(format!("Cancelled • {}", progress(saved)));
+        }
+        status(&format!("{} • Looking for older uploads…", progress(saved)));
+        let ids = match listing(end) {
+            Ok(ids) => ids,
+            Err(_) if CANCEL.load(SeqCst) => return Ok(format!("Cancelled • {}", progress(saved))),
+            Err(e) => {
+                writeln!(report, "Listing stopped: {e}")?;
+                return Err(std::io::Error::other(format!("{} • {e}", progress(saved))));
+            }
+        };
+        let mut candidates = ids
+            .iter()
+            .map(String::as_str)
+            .filter(|id| seen.insert((*id).to_owned()));
+        // Finish all caption fallbacks for newer uploads before considering older ones.
+        // Never start more candidates than there are files left to save.
+        while saved < goal {
+            let mut pending: Vec<_> = candidates
+                .by_ref()
+                .filter(|id| {
+                    if completed.contains(*id) {
+                        existing += 1;
+                        false
+                    } else {
+                        true
+                    }
+                })
+                .take((goal - saved).min(8) as usize)
+                .collect();
+            if pending.is_empty() {
+                break;
+            }
+            // Prefer original English speech, then auto-select for unmatched videos.
+            // Isolate items left unprocessed by a failed group on the last pass.
+            for (original, width) in [(true, 4), (false, 4), (false, 1)] {
+                let mut fallback = Vec::new();
+                for group in pending.chunks(2 * width) {
+                    if CANCEL.load(SeqCst) {
+                        return Ok(format!("Cancelled • {}", progress(saved)));
+                    }
+                    let stage = if original {
+                        "Original captions"
+                    } else {
+                        "Other captions"
+                    };
+                    status(&format!(
+                        "{} • {stage} • {missing} without captions • {existing} already saved",
+                        progress(saved)
+                    ));
+                    let tmp = dir.join(format!(".qd-{}-{}", std::process::id(), group[0]));
+                    fs::create_dir(&tmp)?;
+                    let results = thread::scope(|scope| {
+                        let jobs = group
+                            .chunks(width)
+                            .map(|chunk| {
+                                let path = tmp.join(chunk[0]);
+                                scope.spawn(move || {
+                                    let result = fs::create_dir(&path)
+                                        .map_err(|e| e.to_string())
+                                        .and_then(|_| fetch_group(chunk, &path, original));
+                                    (chunk, path, result)
+                                })
+                            })
+                            .collect::<Vec<_>>();
+                        jobs.into_iter()
+                            .map(|j| j.join().unwrap())
+                            .collect::<Vec<_>>()
+                    });
+                    let mut throttle = false;
+                    for (chunk, path, result) in results {
+                        if let Err(e) = &result {
+                            throttle |= limited(e);
+                            writeln!(report, "Group {}: {e}", chunk.join(", "))?;
+                        }
+                        for &id in chunk {
+                            if CANCEL.load(SeqCst) {
+                                break;
+                            }
+                            let aborted =
+                                result.is_err() && !path.join(format!("{id}.meta")).is_file();
+                            match save(&path, id, dir) {
+                                Ok(true) => {
+                                    if let Some(file) = &mut job {
+                                        writeln!(file, "+{id}")?;
+                                    }
+                                    saved += 1;
+                                    report_progress(saved);
+                                    status(&progress(saved));
+                                }
+                                Err(e) => {
+                                    failed += 1;
+                                    writeln!(report, "{id}  {e}")?
+                                }
+                                Ok(false) if original || (aborted && width > 1) => {
+                                    fallback.push(id)
+                                }
+                                Ok(false) if aborted => {
+                                    failed += 1;
+                                    writeln!(report, "{id}  Download failed")?
+                                }
+                                Ok(false) => {
+                                    if result.is_ok() {
+                                        if let Some(file) = &mut job {
+                                            writeln!(file, "-{id}")?;
+                                        }
+                                    }
+                                    missing += 1;
+                                    writeln!(report, "{id}  No captions")?
+                                }
+                            }
+                        }
+                    }
+                    let _ = fs::remove_dir_all(&tmp);
+                    if saved >= goal {
+                        break;
+                    }
+                    if throttle {
+                        return Ok(format!(
+                            "{} • YouTube limited requests. Try again later.",
+                            progress(saved)
+                        ));
+                    }
+                    if CANCEL.load(SeqCst) {
+                        return Ok(format!("Cancelled • {}", progress(saved)));
+                    }
+                }
+                pending = fallback;
+            }
+        }
+        match end {
+            Some(n) if saved < goal && ids.len() as u64 >= n => end = n.checked_mul(2),
+            _ => break,
+        }
+    }
+    drop(job);
+    if let Some(n) = target {
+        if saved >= goal || failed == 0 {
+            fs::remove_file(journal(dir, n))?;
+        }
+    }
+    let reason = if target.is_some() && saved < goal {
+        " • End of channel"
+    } else {
+        ""
+    };
+    let summary = format!(
+        "{}{reason} • {existing} already saved • {missing} without captions • {failed} failed",
+        progress(saved)
+    );
+    writeln!(report, "{summary}")?;
+    Ok(summary)
 }
 #[cfg(test)]
 mod tests {
@@ -419,15 +651,176 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
     }
     #[test]
+    fn resume_after_24_saves_only_13_more() {
+        exercise_interruption(false);
+    }
+    #[test]
+    #[ignore = "Run separately because cancellation is process-wide"]
+    fn manual_cancel_resume_24_of_37() {
+        exercise_interruption(true);
+    }
+    fn exercise_interruption(cancel: bool) {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let listing = |_| Ok((0..50).map(|i| format!("{i:011}")).collect());
+        let make = |ids: &[&str], path: &Path| {
+            for id in ids {
+                fs::write(
+                    path.join(format!("{id}.en.json3")),
+                    br#"{"events":[{"segs":[{"utf8":"caption"}]}]}"#,
+                )
+                .unwrap();
+            }
+        };
+        let stopped = scan(dir, Some(37), listing, |ids, path, _| {
+            if ids[0].parse::<usize>().unwrap() >= 24 {
+                if cancel {
+                    CANCEL.store(true, SeqCst);
+                    return Err("Cancelled".into());
+                }
+                return Err("HTTP Error 429".into());
+            }
+            make(ids, path);
+            Ok(())
+        })
+        .unwrap();
+        if cancel {
+            CANCEL.store(false, SeqCst);
+            assert!(stopped.starts_with("Cancelled"), "{stopped}");
+        }
+        assert!(stopped.contains("24 of 37 saved"), "{stopped}");
+        assert_eq!(unfinished(dir), vec![(37, 24)]);
+        let resumed = scan(dir, Some(37), listing, |ids, path, _| {
+            assert!(ids
+                .iter()
+                .all(|id| (24..37).contains(&id.parse::<usize>().unwrap())));
+            make(ids, path);
+            Ok(())
+        })
+        .unwrap();
+        assert!(resumed.starts_with("37 of 37 saved"), "{resumed}");
+        assert!(unfinished(dir).is_empty());
+        assert_eq!(
+            fs::read_dir(dir)
+                .unwrap()
+                .flatten()
+                .filter(|e| e.path().extension().is_some_and(|s| s == "txt"))
+                .count(),
+            37
+        );
+    }
+    #[test]
+    fn target_counts_new_files_across_windows() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let first = dir.join("Previous [00000000001].txt");
+        fs::write(&first, "keep me").unwrap();
+        let mut windows = Vec::new();
+        let result = scan(
+            dir,
+            Some(37),
+            |end| {
+                let n = end.unwrap();
+                windows.push(n);
+                Ok((0..n).map(|i| format!("{i:011}")).collect())
+            },
+            |ids, path, original| {
+                for id in ids {
+                    let i = id.parse::<usize>().unwrap();
+                    assert!(i <= 56 && i != 1);
+                    // No captions on every third video. Others need a fallback language.
+                    if i % 3 != 0 && (!original || i % 2 == 0) {
+                        fs::write(
+                            path.join(format!("{id}.en.json3")),
+                            br#"{"events":[{"segs":[{"utf8":"caption"}]}]}"#,
+                        )
+                        .unwrap();
+                    }
+                }
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert_eq!(windows, [50, 100]);
+        assert!(result.starts_with("37 of 37 saved"), "{result}");
+        assert!(result.contains("19 without captions"));
+        assert_eq!(fs::read_to_string(first).unwrap(), "keep me");
+        let files = fs::read_dir(dir)
+            .unwrap()
+            .flatten()
+            .filter(|f| f.file_name().to_string_lossy().starts_with("Video -"))
+            .count();
+        assert_eq!(files, 37);
+        for i in 2..=56 {
+            assert_eq!(
+                dir.join(format!("Video - {i:011} [{i:011}].txt")).exists(),
+                i % 3 != 0
+            );
+        }
+    }
+
+    #[test]
+    fn short_channel_reports_partial_count() {
+        let tmp = tempfile::tempdir().unwrap();
+        let result = scan(
+            tmp.path(),
+            Some(37),
+            |_| Ok(vec!["a".into(), "a".into(), "b".into()]),
+            |_, path, _| {
+                fs::write(
+                    path.join("a.en.json3"),
+                    br#"{"events":[{"segs":[{"utf8":"caption"}]}]}"#,
+                )
+                .unwrap();
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert!(
+            result.starts_with("1 of 37 saved • End of channel"),
+            "{result}"
+        );
+        assert!(result.contains("1 without captions"));
+    }
+
+    #[test]
+    fn rate_limit_stops_scan() {
+        let tmp = tempfile::tempdir().unwrap();
+        let result = scan(
+            tmp.path(),
+            Some(37),
+            |_| Ok(vec!["a".into()]),
+            |_, _, _| Err("HTTP Error 429".into()),
+        )
+        .unwrap();
+        assert!(
+            result.starts_with("0 of 37 saved • YouTube limited"),
+            "{result}"
+        );
+    }
+
+    #[test]
     fn captions() {
         assert_eq!(plain(br#"{"events":[{},{"segs":[{"utf8":"Hello"},{"utf8":" world!"}]},{"segs":[{"utf8":"\n"}]},{"segs":[{"utf8":"Yes\nagain"}]}]}"#).unwrap(),"Hello world!\r\nYes again");
         assert!(plain(br#"{"events":[]}"#).is_err());
     }
     #[test]
     #[ignore = "Uses public YouTube and local tools"]
+    fn live_upload_limit() {
+        let tools = Tools::find(false).unwrap();
+        assert_eq!(
+            list(&tools, "https://www.youtube.com/@YouTube", Some(37))
+                .unwrap()
+                .len(),
+            37
+        );
+    }
+
+    #[test]
+    #[ignore = "Uses public YouTube and local tools"]
     fn live_captions() {
         let tools = Tools::find(false).unwrap();
-        let ids = list(&tools, "https://www.youtube.com/@YouTube", Some("3")).unwrap();
+        let ids = list(&tools, "https://www.youtube.com/@YouTube", Some(3)).unwrap();
         assert!(!ids.is_empty());
         let dir = std::env::temp_dir().join(format!("qd-test-{}", std::process::id()));
         fs::create_dir(&dir).unwrap();

@@ -1,6 +1,8 @@
 impl Ui {
     unsafe fn draw(&mut self, c: &mut Canvas) {
-        let (w, h) = (self.width, self.height);
+        let dockable = self.width >= 1012 && !self.full;
+        let sidebar = dockable && !self.collapsed;
+        let (w,h) = (self.width - if sidebar {272} else {0}, self.height);
         let (bg, panel, fg, dim, line, soft, accent, active, blue, disabled) = if c.dark {
             (
                 0x0e1625, 0x182437, 0xedf3ff, 0xb9c9e2, 0x455b7b, 0x243653, 0x9fc4ff, 0x344f7b,
@@ -16,7 +18,7 @@ impl Ui {
         let busy = BUSY.get();
         let enabled = !busy && self.len > 0;
         self.hits.clear();
-        let mut fields = [None; 5];
+        let mut fields = [None; EDIT_COUNT];
         let mut video = None;
         let row = if self.dark { 2 } else { 1 };
         macro_rules! text {
@@ -213,11 +215,11 @@ impl Ui {
                 -1
             );
             button!(
-                if busy { A::None } else { A::History },
+                if dockable { A::Sidebar } else if busy { A::None } else { A::History },
                 [right - 198, 15, 64, 34],
                 "History",
                 accent,
-                0,
+                if sidebar { active } else { 0 },
                 -1
             );
             select!(A::Theme, [right - 131, 15, 94, 34], THEMES[self.theme]);
@@ -383,8 +385,8 @@ impl Ui {
                             "Paste a YouTube video, Short or TikTok video.",
                             "Preview, copy or save the available captions.",
                             "",
-                            "For a full channel, paste its YouTube link",
-                            "or @handle to download one TXT per video.",
+                            "Paste a channel link or @handle to choose",
+                            "recent uploads or the entire channel.",
                         ]
                         .iter()
                         .enumerate()
@@ -514,7 +516,11 @@ impl Ui {
                         fg,
                         0
                     );
-                    if self.files.is_empty() {
+                    let resume = if busy { None } else { self.current_job() };
+                    if let Some((goal,saved)) = resume {
+                        text!([margin+22,y+52,left-44,27], &format!("{saved} of {goal} saved • {} remaining",goal-saved),14,true,accent,0);
+                        text!([margin+22,y+83,left-44,24],"Resume skips the files you already saved.",13,false,dim,0);
+                    } else if self.files.is_empty() {
                         text!(
                             [margin + 22, y + 54, left - 44, 32],
                             "Saved transcripts will appear here as they finish.",
@@ -524,34 +530,29 @@ impl Ui {
                             0
                         );
                     }
-                    for (i, s) in self.files.iter().enumerate() {
+                    for (i, s) in self.files.iter().filter(|_| resume.is_none()).enumerate() {
                         let v = y + 60 + i as i32 * 35;
                         icon!(2, [margin + 22, v, 18, 18], row);
                         text!([margin + 50, v - 3, left - 64, 24], s, 13, false, fg, 0);
                     }
                     text!([x, y, b, 31], "Channel transcripts", 19, true, fg, 0);
-                    for (i, (name, val)) in [
-                        ("Format", "Plain text (.txt)"),
-                        ("Captions", "Manual or automatic"),
-                        ("Language", "English if available"),
-                    ]
-                    .iter()
-                    .enumerate()
-                    {
-                        let yy = y + 40 + i as i32 * 42;
-                        text!([x, yy, 90, 40], name, 14, false, fg, 0);
-                        text!([x + 92, yy, b - 92, 40], val, 14, true, fg, DT_RIGHT);
-                        c.fill([x, yy + 40, b, 1], 0, line);
+                    text!([x,y+44,100,38], "Save",14,false,fg,0);
+                    let (label, preset) = SCOPES[self.scope];
+                    let custom = preset.is_none();
+                    let left = if custom { 75 } else { 100 };
+                    let width = if custom { 125 } else { b-left };
+                    select!(if busy { A::None } else { A::Scope }, [x+left,y+44,width,38], label);
+                    if custom {
+                        field!(COUNT, [x+210,y+44,b-210,38], !busy, "e.g. 37");
                     }
-                    for (i, s) in [
-                        "Each captioned video gets its own file. Choose the",
-                        "same folder next time to pick up where you left off.",
-                    ]
-                    .iter()
-                    .enumerate()
-                    {
-                        text!([x, y + 185 + i as i32 * 21, b, 21], s, 13, false, dim, 0);
+                    for (i,(name,val)) in [("Format","Plain text (.txt)"),("Captions","Manual or automatic"),("Language","English if available")].iter().enumerate() {
+                        let yy = y+93+i as i32*36;
+                        text!([x,yy,82,35],name,13,false,dim,0);
+                        text!([x+82,yy,b-82,35],val,13,true,fg,DT_RIGHT);
+                        c.fill([x,yy+35,b,1],0,line);
                     }
+                    text!([x,y+214,b,21],"Each new TXT counts toward your total.",13,false,dim,0);
+                    text!([x,y+236,b,21],"Skips saved files and missing captions.",13,false,dim,0);
                 } else {
                     let frame = [margin, y, left, fh];
                     c.fill(frame, 16, 0x132647);
@@ -573,8 +574,13 @@ impl Ui {
                         }
                     }
                     let has = self.len > 0;
+                    let show_frame = self.player.is_some();
+                    let caption_width = if show_frame { left - 118 } else { left };
+                    if show_frame {
+                        button!(if busy { A::None } else { A::Frame },[margin+left-110,y+fh+16,110,37],"Save frame",accent,soft,-1);
+                    }
                     text!(
-                        [margin, y + fh + 11, left, 24],
+                        [margin, y + fh + 11, caption_width, 24],
                         if has {
                             &self.title
                         } else {
@@ -585,12 +591,12 @@ impl Ui {
                         fg,
                         0
                     );
-                    let note = if has {
+                    let note = if show_frame { format!("{}  ·  {}p PNG",clock(self.pos),self.res.first().copied().unwrap_or_default()) } else if has {
                         format!("{}  ·  Preview uses a temporary copy.", clock(self.len))
                     } else {
                         "Paste a link to see the video and available qualities.".into()
                     };
-                    text!([margin, y + fh + 36, left, 22], &note, 13, false, dim, 0);
+                    text!([margin, y + fh + 36, caption_width, 22], &note, 13, false, dim, 0);
                     let half = (b - 10) / 2;
                     let r = x + half + 10;
                     for (i, s) in ["Quality", "Export", "Start", "End"]
@@ -866,10 +872,11 @@ impl Ui {
                 0,
                 8
             );
+            let resume_label = self.current_job().map(|(goal,saved)|format!("Resume • {} left",goal-saved));
             let action = match self.tab {
                 2 if self.source.is_empty() => "Choose video",
                 2 => "Compress MP4",
-                1 if transcripts::channel(&self.link[1]).is_some() => "Download transcripts",
+                1 if transcripts::channel(&self.link[1]).is_some() => resume_label.as_deref().unwrap_or("Download transcripts"),
                 1 => [
                     "Download TXT",
                     "Download PDF",
@@ -943,6 +950,11 @@ impl Ui {
         if let Some([l, t, v, d]) = video {
             let y = t + d - 40;
             c.fill([l, y, v, 40], 0, 0x182437);
+            let extra = if self.full { 110 } else { 0 };
+            if self.full {
+                button!(if busy { A::None } else { A::Frame },[l+v-235,y+2,100,36],"Save frame",accent,soft,-1);
+            }
+
             button!(
                 A::Pause,
                 [l + 2, y + 2, 43, 35],
@@ -954,7 +966,7 @@ impl Ui {
             let stamp = clock(self.pos / 1000 * 1000);
             text!([l + 48, y, 57, 40], &stamp, 12, false, white, 0);
             rail!(
-                [l + 104, y + 3, v - 235, 34],
+                [l + 104, y + 3, v - 235 - extra, 34],
                 A::Seek,
                 0.,
                 self.pos.min(self.len) as f64 / self.len.max(1) as f64,
@@ -970,8 +982,54 @@ impl Ui {
             button!(A::Full, [l + v - 45, y + 3, 43, 34], "⛶", white, 0, -1);
             video = Some([l, t, v, d - 40]);
         }
+        if sidebar {
+            let x = w+16;
+            let b = 240;
+            c.fill([w,0,274,h+2],0,panel);
+            c.fill([w,0,1,h],0,line);
+            text!([x,14,b-40,36],"Download history",18,true,fg,0);
+            button!(A::Sidebar,[x+b-32,16,32,32],"×",accent,soft,-1);
+            text!([x,53,b,24],if self.note.is_empty() {"Open shows the file in Explorer."} else {&self.note},13,false,dim,0);
+            if self.history.is_empty() {
+                c.fill([x,94,b,100],12,soft);
+                text!([x,112,b,26],"No downloads yet",15,true,fg,DT_CENTER);
+                text!([x,140,b,24],"Saved files will appear here.",13,false,dim,DT_CENTER);
+            } else {
+                for (j,p) in self.history.iter().enumerate().skip(self.page*8).take(8) {
+                    let y = 88+(j%8) as i32*59;
+                    c.fill([x,y,b,1],0,line);
+                    let name = p.file_stem().unwrap_or_default().to_string_lossy();
+                    // Keep distinguishing copy numbers and video IDs visible.
+                    let name = if c.measure(&name,13) > b-68 {
+                        let chars: Vec<_> = name.chars().collect();
+                        let mut n = chars.len().min(36);
+                        loop {
+                            let end = (n/3).max(1);
+                            let label = format!("{}…{}",chars[..n-end].iter().collect::<String>(),
+                                chars[chars.len()-end..].iter().collect::<String>());
+                            if n <= 2 || c.measure(&label,13) <= b-68 { break label; }
+                            n -= 1;
+                        }
+                    } else { name.into_owned() };
+                    let kind = p.extension().unwrap_or_default().to_string_lossy().to_uppercase();
+                    let folder = p.parent().and_then(|v| v.file_name()).unwrap_or_default().to_string_lossy();
+                    text!([x,y+9,b-65,23],&name,13,true,fg,0);
+                    text!([x,y+32,b-65,21],&format!("{kind}  ·  {folder}"),12,false,dim,0);
+                    button!(A::File(j),[x+b-58,y+16,58,32],"Open",accent,soft,-1);
+                }
+                c.fill([x,h-63,b,1],0,line);
+                let count = self.history.len();
+                text!([x,h-50,96,34],&format!("{}–{} of {}", self.page*8+1, count.min((self.page+1)*8),count),12,false,dim,0);
+                if count>8 {
+                    button!(if self.page>0 {A::Prev} else {A::None},[x+96,h-50,80,34],"Previous",accent,soft,-1);
+                    button!(if count>(self.page+1)*8 {A::Next} else {A::None},[x+181,h-50,59,34],"Next",accent,soft,-1);
+                }
+                button!(if busy {A::None} else {A::History},[x,h-101,b,30],"Manage history",accent,0,-1);
+            }
+        }
         if self.dialog != A::None {
-            fields = [None; 5];
+            let w = self.width;
+            fields = [None; EDIT_COUNT];
             video = None;
             self.hits.clear();
             c.backdrop(w, h, self.dialog == A::Offer);
@@ -1002,8 +1060,8 @@ impl Ui {
             }
             match self.dialog {
                 A::Settings => {
-                    if cfg!(feature = "store") {
-                        text!([x, t + 65, b, 37], "Microsoft Store edition", 16, true, fg, 0);
+                    if cfg!(any(feature = "store", feature = "private")) {
+                        text!([x, t + 65, b, 37], if cfg!(feature = "private") { "Private edition" } else { "Microsoft Store edition" }, 16, true, fg, 0);
                     } else {
                         button!(
                             A::Updates,
@@ -1046,8 +1104,8 @@ impl Ui {
                         }
                     }
                     for (i, s) in [
-                        if cfg!(feature = "store") {
-                            "Manage updates in the Microsoft Store library."
+                        if cfg!(any(feature = "store", feature = "private")) {
+                            if cfg!(feature = "private") { "Automatic updates are off for this local build." } else { "Manage updates in the Microsoft Store library." }
                         } else if self.checking {
                             "Checking GitHub…"
                         } else if !self.check_status.is_empty() {
@@ -1102,7 +1160,7 @@ impl Ui {
                     text!(
                         [x, t + 54, b, 24],
                         if self.note.is_empty() {
-                            "Last 100 media files on this PC. Clearing history keeps your files."
+                            "Open shows the file in Explorer. Clearing history keeps your files."
                         } else {
                             &self.note
                         },
@@ -1178,10 +1236,10 @@ impl Ui {
             }
         }
         if self.menu != A::None {
-            fields = [None; 5];
+            fields = [None; EDIT_COUNT];
             self.hits.clear();
             let [x, y, b, d] = self.anchor;
-            let n = if self.menu == A::Quality {
+            let n = if self.menu == A::Scope { SCOPES.len() } else if self.menu == A::Quality {
                 self.res.len()
             } else {
                 3
@@ -1194,6 +1252,7 @@ impl Ui {
             c.fill([x + 1, y + 1, b - 2, height - 2], 9, panel);
             for i in 0..n {
                 let name = match self.menu {
+                    A::Scope => SCOPES[i].0.to_owned(),
                     A::Theme => THEMES[i].to_owned(),
                     A::Quality => format!("{}p", self.res[i]),
                     _ => FORMATS[i].to_owned(),
@@ -1209,7 +1268,7 @@ impl Ui {
             }
         }
         for (i, e) in self.edits.into_iter().chain([self.screen]).enumerate() {
-            let area = if i == 5 { video } else { fields[i] };
+            let area = if i == EDIT_COUNT { video } else { fields[i] };
             if let Some(a) = area {
                 let r = c.rect(a);
                 let mut old = std::mem::zeroed::<RECT>();
@@ -1227,7 +1286,7 @@ impl Ui {
                         r.bottom - r.top,
                         SWP_NOACTIVATE | SWP_NOZORDER | SWP_SHOWWINDOW,
                     );
-                    if i == 5 {
+                    if i == EDIT_COUNT {
                         if let Some(p) = &self.player {
                             p.refresh();
                         }
