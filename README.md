@@ -12,9 +12,11 @@ Save YouTube videos, Shorts and public TikTok videos as MP4, silent MP4 or MP3 f
 
 ## Local compression and appearance
 
-Choose **Compression** and select a video from this PC. Enter a maximum of 1–2,000 MB (decimal), use a preset or drag the slider. Choose the output folder and press **Compress MP4**. QuenduDock uses two-pass H.264 and keeps the first audio track as AAC when present. It may reduce resolution to meet the limit. The original stays untouched. Already-small files are skipped. FFmpeg may need to download on first use.
+Choose **Compression** and select a video from this PC. Enter a maximum of 1–2,000 MB (decimal), use a preset or drag the slider. Choose the output folder and press **Compress MP4**. Select **Eco** to reduce CPU and memory use, **Balanced** (default) for everyday use or **Performance** to prioritize speed. QuenduDock uses single-pass H.264 with size checks and retries and keeps the first audio track as AAC when present. It may reduce resolution to meet the limit. The original stays untouched. Already-small files are skipped. FFmpeg may need to download on first use.
 
 The appearance menu in the top right follows Windows by default. Choose **Light** or **Dark** for a remembered override, or **System** to follow Windows again.
+
+[Join our Discord server](https://discord.gg/jqWfQ6aTCs)
 
 ## Roadmap
 

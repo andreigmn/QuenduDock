@@ -76,6 +76,10 @@ html.dark{color-scheme:dark}
 #upgrade button{width:100%}#later{margin-top:8px;min-height:38px}
 #party{display:inline-grid;place-items:center;width:68px;height:68px;background:var(--soft);border-radius:22px;font-size:34px}
 #showUpdate{margin:10px 0;width:100%}
+#modes{display:flex;gap:3px;padding:4px;background:var(--soft);border-radius:11px;margin:6px 0}
+#modes button{flex:1;padding:9px 5px;font-size:13px}
+#modes [aria-pressed=true]{background:var(--blue);color:white;box-shadow:0 2px 6px #143f8a22}
+#target p{margin:8px 0}#target{padding:0}#discord{width:100%;margin-top:14px}
 </style>
 <header><div class="brand"><img src="/badge" alt="">QuenduDock</div>
 <nav><button id="vid" aria-pressed="true" data-i="video">Video</button><button id="txt" aria-pressed="false" data-i="doc">Channel transcripts</button><button id="zipTab" aria-pressed="false" data-i="compress">Compression</button></nav>
@@ -87,6 +91,9 @@ html.dark{color-scheme:dark}
 <input id="slider" type="range" min="1" max="200" step="any" value="19" aria-label="Maximum size in MB">
 <div class="stats"><span>1 MB</span><span id="maxLabel">2,000 MB</span></div>
 <div id="presets"><button class="soft" value="9">9 MB</button><button class="soft" value="19">19 MB</button><button class="soft" value="24">24 MB</button><button class="soft" value="49">49 MB</button><button class="soft" value="99">99 MB</button></div>
+<div class="label">Compression mode</div>
+<div id="modes" role="group" aria-label="Compression mode"><button value="eco" aria-pressed="false">Eco</button><button value="balanced" aria-pressed="true">Balanced</button><button value="performance" aria-pressed="false">Performance</button></div>
+<small id="modeHint" aria-live="polite">Moderate CPU use for everyday compression.</small>
 <p id="estimate">Enter up to 2,000 MB. Smaller files may lose detail.</p><small>MP4 · Processed on this PC · Original kept</small></fieldset></section>
 <div id="online">
 <div class="row"><label for="link" id="linkLabel">Video link</label><small id="source">YouTube · Shorts · TikTok</small></div>
@@ -143,7 +150,7 @@ html.dark{color-scheme:dark}
 <button class="primary" id="installUpdate">Update &amp; restart 🚀</button>
 <button class="text" id="later" autofocus>Later</button>
 </dialog>
-<dialog id="settings"><div class="row"><h2>QuenduDock <small id="version"></small></h2><button class="text" id="closeDialog">Done</button></div><label><input id="updates" type="checkbox"> Automatic updates</label><button class="soft" hidden id="showUpdate">🎉 Update ready</button><p>New versions install when you close the app.</p><p>No sound removes the audio track from the saved MP4. Preview audio is independent.</p><p>Playing a preview downloads a temporary copy. Trimming downloads the full video before saving your clip.</p></dialog>
+<dialog id="settings"><div class="row"><h2>QuenduDock <small id="version"></small></h2><button class="text" id="closeDialog">Done</button></div><label><input id="updates" type="checkbox"> Automatic updates</label><button class="soft" hidden id="showUpdate">🎉 Update ready</button><p>New versions install when you close the app.</p><p>No sound removes the audio track from the saved MP4. Preview audio is independent.</p><p>Playing a preview downloads a temporary copy. Trimming downloads the full video before saving your clip.</p><button class="soft" id="discord">Join our Discord ↗</button></dialog>
 <script>
 
 
@@ -163,6 +170,14 @@ try{theme.value=localStorage.getItem('appearance')||'auto'}catch{}
 function applyTheme(){document.documentElement.classList.toggle('dark',theme.value==='dark'||(theme.value==='auto'&&!!sys?.matches))}
 theme.onchange=()=>{applyTheme();try{localStorage.setItem('appearance',theme.value)}catch{}}
 sys?.addEventListener('change',applyTheme);applyTheme()
+let compressionMode='balanced'
+const hints={eco:'Less CPU and memory use. Takes longer.',balanced:'Moderate CPU use for everyday compression.',performance:'More CPU and memory for faster compression.'}
+for(const btn of $('modes').children)btn.onclick=()=>{
+ compressionMode=btn.value
+ for(const el of $('modes').children)el.setAttribute('aria-pressed',el===btn)
+ $('modeHint').textContent=hints[compressionMode]
+}
+$('discord').onclick=()=>send('discord')
 let local=false,bytes=null,phase=0,duration=0,retry=0
 const mb=$('mb'),slider=$('slider')
 function estimate(){
@@ -182,7 +197,7 @@ for(const button of $('presets').children)button.onclick=()=>{mb.value=button.va
 $('choose').onclick=()=>send('chooseVideo')
 $('zipTab').onclick=()=>{
  if(busy||local)return
- clearTimeout(timer);player.pause();local=true;message();render()
+ clearTimeout(timer);releasePreview();local=true;message();render()
 }
 function render(){
  $('online').hidden=local;$('compressor').hidden=!local
@@ -220,7 +235,18 @@ function slide(x,n){
 for(let x of [lo,hi])x.oninput=()=>slide(x,+x.value)
 $('rail').onclick=e=>{if(e.target.tagName==='INPUT'||busy||!info)return;const r=$('rail').getBoundingClientRect(),t=Math.round(info.len*(e.clientX-r.left)/r.width);slide(t<(+hi.value + +lo.value)/2?lo:hi,t)}
 $('reset').onclick=()=>{range(0,info.len,true);message()}
+let releaseTimer,cachedPreview=false
+function releasePreview(){
+ clearTimeout(releaseTimer)
+ if(!player.hasAttribute('src'))return
+ player.onloadedmetadata=null;playingRange=false;player.pause();player.removeAttribute('src');player.load();player.hidden=true
+ $('preview').hidden=!info
+ $('cover').hidden=!info?.cover||!$('cover').naturalWidth;$('art').hidden=!$('cover').hidden
+}
+player.onpause=()=>{clearTimeout(releaseTimer);if(player.hasAttribute('src'))releaseTimer=setTimeout(()=>{if(player.paused)releasePreview()},60000)}
+player.onplay=()=>clearTimeout(releaseTimer)
 function reset(){
+ cachedPreview=false;clearTimeout(releaseTimer);player.onloadedmetadata=null;$('cover').removeAttribute('src')
  clearTimeout(timer);info=null;playingRange=false;player.pause();player.removeAttribute('src');player.load()
  $('preview').hidden=player.hidden=$('cover').hidden=true;$('art').hidden=false
  $('title').textContent='Your preview will appear here';$('note').textContent='Paste a link to see the video and available qualities.'
@@ -271,7 +297,7 @@ function stopAtEnd(){
 player.onplaying=stopAtEnd
 player.ontimeupdate=()=>{if(playingRange&&player.currentTime*1000>=+hi.value){player.pause();playingRange=false}}
 player.onerror=()=>{if(player.hasAttribute('src')){message('This preview could not play. You can still save the MP4.','error');player.hidden=true;$('art').hidden=false}}
-$('preview').onclick=$('selection').onclick=()=>{if(valid()){if(player.hidden)run('preview');else play()}}
+$('preview').onclick=$('selection').onclick=()=>{if(valid()){if(player.hidden){if(cachedPreview)showPreview();else run('preview')}else play()}}
 function run(op){
  clearTimeout(timer);if(busy||$('upgrade').open)return
  if(!link.value.trim()){message(channel?'Enter a channel link or @handle first.':'Paste a video link first.','error');link.focus();return}
@@ -285,7 +311,7 @@ $('go').onclick=()=>{
  if(!local)return run(channel?'channel':info?'download':'inspect')
  if(bytes===null)return send('chooseVideo')
  if(busy||!mb.validity.valid)return
- busy=true;job='compress';phase=0;render();$('progress').removeAttribute('value');message('Reading video…');send('compress',{mb:+mb.value})
+ busy=true;job='compress';phase=0;render();$('progress').removeAttribute('value');message('Reading video…');send('compress',{mb:+mb.value,mode:compressionMode})
 }
 $('cancel').onclick=()=>{send('cancel');message('Cancelling…')}
 $('browse').onclick=()=>send('browse');$('open').onclick=()=>send('open',{channel:channel&&!local?link.value:''})
@@ -302,6 +328,7 @@ $('queue').onclick=()=>{
  send('batch',{links:pending,format:$('batchFormat').value})
 }
 $('recent').onclick=()=>{send('history');$('logbook').showModal()}
+$('logbook').addEventListener('close',()=>$('records').replaceChildren())
 $('closeLog').onclick=()=>$('logbook').close()
 $('erase').onclick=()=>send('clearHistory')
 let ready=false,offered=false
@@ -320,11 +347,11 @@ $('installUpdate').onclick=()=>{
 }
 window.receive=e=>{
  if(e.sourceFile){bytes=e.bytes;$('filename').textContent=e.sourceFile;$('fileinfo').textContent=(bytes/1e6).toFixed(2)+' MB';$('replaceFile').hidden=false;message();render()}
- if(e.pass){phase=e.pass;duration=e.seconds;retry=e.retry;message(phase===1?'Analyzing video…':'Compressing video…')}
+ if(e.encoding){phase=1;duration=e.seconds;retry=e.retry;message('Compressing video…')}
  if(job==='compress'&&phase&&e.status?.startsWith('out_time_us=')){
  let pct=Math.min(100,Math.max(0,Number(e.status.split('=')[1])/(duration*10000)))||0
- $('progress').value=(phase-1)*50+pct/2
- message((retry?'Adjusting size · ':'')+(phase===1?'Analyzing':'Compressing')+' · '+Math.floor(pct)+'%');return
+ $('progress').value=pct
+ message((retry?'Adjusting size · ':'')+'Compressing'+' · '+Math.floor(pct)+'%');return
  }
  if(e.position)position=e.position+' · '
  if(e.failed)$('links').value=e.failed.map(i=>pending[i-1]).join('\n')
@@ -366,11 +393,12 @@ window.receive=e=>{
  $('preview').hidden=false
  if(info.cover){$('cover').onload=()=>{if(info&&player.hidden){$('art').hidden=true;$('cover').hidden=false}};$('cover').src='/cover?'+Date.now()}
  }
- if(e.play){
+ if(e.play){cachedPreview=true;showPreview()}
+ render();offerUpdate()
+}
+function showPreview(){
  $('preview').hidden=$('cover').hidden=$('art').hidden=true;player.hidden=false
  player.onloadedmetadata=play;player.src='/preview.mp4?'+Date.now()
- }
- render();offerUpdate()
 }
 render();send('init')
 </script></html>

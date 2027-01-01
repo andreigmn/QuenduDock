@@ -238,6 +238,16 @@ fn handle(v: Value) {
                 notify(json!({"missing":true}));
             }
         }
+        "discord" => unsafe {
+            ShellExecuteW(
+                null_mut(),
+                wide("open").as_ptr(),
+                wide("https://discord.gg/jqWfQ6aTCs").as_ptr(),
+                null(),
+                null(),
+                SW_SHOWNORMAL,
+            );
+        },
         "chooseVideo" if !BUSY.get() => compression::pick(),
         "cancel" => CANCEL.store(true, SeqCst),
         "installUpdate" => {
@@ -286,7 +296,14 @@ fn handle(v: Value) {
                 let mut result = if v["op"] == "compress" {
                     source
                         .ok_or_else(|| String::from("Choose a video first."))
-                        .and_then(|p| compression::run(&p, &base, v["mb"].as_u64().unwrap_or(0)))
+                        .and_then(|p| {
+                            compression::run(
+                                &p,
+                                &base,
+                                v["mb"].as_u64().unwrap_or(0),
+                                v["mode"].as_str().unwrap_or("balanced"),
+                            )
+                        })
                         .map(|message| json!({"message":message}))
                 } else {
                     task(v, base)
@@ -321,6 +338,14 @@ unsafe extern "system" fn procwin(w: HWND, m: u32, a: usize, b: isize) -> isize 
         return 0;
     }
     match m {
+        WM_SIZE => {
+            VIEW.with_borrow(|slot| {
+                if let Some(view) = slot {
+                    let _ = view.set_visible(a != SIZE_MINIMIZED as usize);
+                }
+            });
+            DefWindowProcW(w, m, a, b)
+        }
         WM_CLOSE if BUSY.get() => {
             CLOSING.set(true);
             CANCEL.store(true, SeqCst);
@@ -452,6 +477,8 @@ unsafe fn run_ui(w: HWND) -> R<()> {
         })
         .build(&host)
         .map_err(|e| e.to_string())?;
+    use wry::WebViewExtWindows;
+    let _ = view.set_memory_usage_level(wry::MemoryUsageLevel::Low);
     VIEW.replace(Some(view));
     ShowWindow(w, SW_SHOW);
     update::start(update::enabled());

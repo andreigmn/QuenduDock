@@ -31,7 +31,12 @@ pub fn selected() -> Option<PathBuf> {
     SOURCE.with_borrow(Clone::clone)
 }
 
-pub fn run(input: &Path, dir: &Path, mb: u64) -> R<String> {
+pub fn run(input: &Path, dir: &Path, mb: u64, mode: &str) -> R<String> {
+    let (decoder, filters, encoder, lookahead) = match mode {
+        "eco" => ("1", "1", "1", "4"),
+        "performance" => ("3", "2", "6", "8"),
+        _ => ("2", "1", "2", "6"),
+    };
     if !(1..=2000).contains(&mb) {
         return Err("Choose a whole number from 1 to 2000 MB.".into());
     }
@@ -100,28 +105,30 @@ pub fn run(input: &Path, dir: &Path, mb: u64) -> R<String> {
                 3001..=8000 => 1920,
                 _ => 3840,
             };
-            for pass in 1..=2 {
-                notify(json!({"pass":pass,"seconds":seconds,"retry":attempt}));
+            {
+                notify(json!({"encoding":true,"seconds":seconds,"retry":attempt}));
                 let mut c = command(&ff);
-                c.current_dir(&tmp).args(["-nostdin","-y","-v","error","-progress","pipe:1","-protocol_whitelist","file","-i"]).arg(input)
- .args(["-map","0:V:0","-map_metadata","-1","-map_chapters","-1","-vf",&format!("scale=w=min({edge}\\,iw):h=min({edge}\\,ih):force_original_aspect_ratio=decrease:force_divisible_by=2,format=yuv420p"),"-c:v","libx264","-preset","veryfast","-threads","4","-b:v",&format!("{rate}k"),"-pass",&pass.to_string()]);
-                if pass == 1 {
-                    c.args(["-an", "-f", "null", "NUL"]);
-                } else {
-                    if audio {
-                        c.args([
-                            "-map",
-                            "0:a:0",
-                            "-ac",
-                            "2",
-                            "-c:a",
-                            "aac",
-                            "-b:a",
-                            &format!("{sound}k"),
-                        ]);
-                    }
-                    c.args(["-movflags", "+faststart", "compressed.mp4"]);
+                if mode == "eco" {
+                    c.creation_flags(
+                        0x08000000
+                            | windows_sys::Win32::System::Threading::BELOW_NORMAL_PRIORITY_CLASS,
+                    );
                 }
+                c.current_dir(&tmp).args(["-nostdin","-y","-v","error","-progress","pipe:1","-threads",decoder,"-filter_threads",filters,"-protocol_whitelist","file","-i"]).arg(input)
+ .args(["-map","0:V:0","-map_metadata","-1","-map_chapters","-1","-vf",&format!("scale=w=min({edge}\\,iw):h=min({edge}\\,ih):force_original_aspect_ratio=decrease:force_divisible_by=2,format=yuv420p"),"-c:v","libx264","-preset","veryfast","-threads",encoder,"-rc-lookahead",lookahead,"-b:v",&format!("{rate}k")]);
+                if audio {
+                    c.args([
+                        "-map",
+                        "0:a:0",
+                        "-ac",
+                        "2",
+                        "-c:a",
+                        "aac",
+                        "-b:a",
+                        &format!("{sound}k"),
+                    ]);
+                }
+                c.args(["-movflags", "+faststart", "compressed.mp4"]);
                 execute(&mut c, |_| {})?;
             }
             let file = tmp.join("compressed.mp4");
@@ -175,12 +182,15 @@ pub fn run(input: &Path, dir: &Path, mb: u64) -> R<String> {
 fn compression_limit() {
     let path = PathBuf::from(std::env::var_os("QD_VIDEO").unwrap());
     let dest = PathBuf::from(std::env::var_os("QD_DEST").unwrap());
-    assert!(run(&path, &dest, 0).is_err());
-    assert!(run(&path, &dest, 19).unwrap().starts_with("Saved"));
-    assert!(
-        fs::metadata(dest.join("fixture - compressed.mp4"))
+    assert!(run(&path, &dest, 0, "balanced").is_err());
+    for mode in ["eco", "balanced", "performance"] {
+        let out = dest.join(mode);
+        let msg = run(&path, &out, 19, mode).unwrap();
+        println!("{mode}: {msg}");
+        assert!(msg.starts_with("Saved"));
+        let bytes = fs::metadata(out.join("fixture - compressed.mp4"))
             .unwrap()
-            .len()
-            <= 19_000_000
-    );
+            .len();
+        assert!(bytes > 0 && bytes <= 19_000_000);
+    }
 }
