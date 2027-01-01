@@ -2,7 +2,18 @@
 mod compression;
 mod exports;
 mod transcripts;
+#[cfg(not(feature = "store"))]
 mod update;
+#[cfg(feature = "store")]
+mod update {
+    pub fn enabled() -> bool { false }
+    pub fn ready() -> bool { false }
+}
+
+#[cfg(feature = "store")]
+const DATA_DIR: &str = "QuenduDock.Store";
+#[cfg(not(feature = "store"))]
+const DATA_DIR: &str = "QuenduDock";
 use std::{
     cell::{Cell, RefCell},
     fs,
@@ -237,7 +248,7 @@ impl Tools {
     }
     fn locate(video: bool, local_only: bool) -> R<Self> {
         let local = PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default());
-        let root = local.join(r"QuenduDock\tools-v1");
+        let root = local.join(DATA_DIR).join("tools-v1");
         let yt = root.join("yt-dlp.exe");
         let node = PathBuf::from(r"C:\Program Files\nodejs\node.exe");
         let ff =
@@ -258,6 +269,22 @@ impl Tools {
         if (!local_only && (!yt.is_file() || !node.is_file()))
             || (video && (!ff.is_file() || !ff.with_file_name("ffprobe.exe").is_file()))
         {
+            #[cfg(feature = "store")]
+            {
+                let mut missing = Vec::new();
+                if !local_only && !yt.is_file() { missing.push("yt-dlp from GitHub"); }
+                if !local_only && !node.is_file() { missing.push("Node.js from nodejs.org"); }
+                if video && (!ff.is_file() || !ff.with_file_name("ffprobe.exe").is_file()) {
+                    missing.push("FFmpeg and FFprobe from GitHub");
+                }
+                let prompt = format!("Download and run {}?\n\nQuenduDock needs these tools for this task. It verifies the downloads and keeps the tools on this PC for future use.", missing.join(", "));
+                let choice = unsafe {
+                    MessageBoxW(WINDOW.load(SeqCst) as HWND, wide(&prompt).as_ptr(),
+                        wide("QuenduDock media tools").as_ptr(), MB_YESNO | MB_DEFBUTTON2 | MB_ICONQUESTION)
+                };
+                if choice != IDYES { return Err("Setup cancelled.".into()); }
+                if CANCEL.load(SeqCst) { return Err("Cancelled.".into()); }
+            }
             let dir = root.join(format!("setup-{}", std::process::id()));
             fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
             let fetch = |name: &str, url: &str, hash: &str, files: &[&str]| -> R<()> {
@@ -724,11 +751,20 @@ fn main() {
             MessageBoxW(w, wide(&e).as_ptr(), name.as_ptr(), MB_ICONERROR);
         }
         CoUninitialize();
+        #[cfg(not(feature = "store"))]
         update::finish();
     }
 }
 #[cfg(test)]
 mod tests {
+    #[cfg(feature = "store")]
+    #[test]
+    fn store_has_separate_settings_and_no_pending_update() {
+        assert_eq!(super::DATA_DIR, "QuenduDock.Store");
+        assert!(!super::update::enabled());
+        assert!(!super::update::ready());
+        assert!(super::history_file().ends_with(r"QuenduDock.Store\history.json"));
+    }
     use super::*;
     #[test]
     fn normalizes_links() {

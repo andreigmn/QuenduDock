@@ -91,6 +91,10 @@ The build produces an unsigned `QuenduDock.exe` in the project root. The build s
 
 You may use the [MIT-licensed code](LICENSE) to build and sell your own app. Give it a distinct name and visual identity. See the [brand policy and fork checklist](BRANDING.md) for artwork rights, attribution and rebranding. Third-party software retains its own licenses. The external tools are downloaded separately from [yt-dlp](https://github.com/yt-dlp/yt-dlp/releases/tag/2026.12.12), [Node.js](https://nodejs.org/dist/v26.14.0/) and [Gyan's FFmpeg builds](https://github.com/GyanD/codexffmpeg/releases/tag/9.1).
 
+## Code signing policy
+
+Read the [code signing policy](SIGNING.md), [privacy policy](PRIVACY.md) and [Microsoft Store build guide](store/README.md). GitHub downloads remain available. The current portable EXE has a signed update manifest and no public Windows publisher signature.
+
 ## Publishing an update
 
 Bump the version in Cargo.toml, Cargo.lock and theme.ps1. Run the tests and build, then use `pwsh -File ./sign-release.ps1` on the release maintainer's Windows account. Run `cargo test --locked signed_release -- --ignored` to validate the signature. Publish the exact signed build as **QuenduDock.exe**, **QuenduDock.update** and **QuenduDock-Windows-x64.zip** together on the GitHub release. Mark beta versions as prereleases. The ZIP must contain the same executable. Verify the live update with `cargo test --locked live_release -- --ignored`.

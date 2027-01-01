@@ -832,7 +832,15 @@ impl Ui {
             c.fill([margin, footer, width, 1], 0, line);
             text!([margin, footer + 16, 150, 22], "Save to", 14, true, fg, 0);
             icon!(7, [margin, footer + 44, 18, 18], row);
-            let path = DIR.with_borrow(|p| p.to_string_lossy().to_string());
+            let path = DIR.with_borrow(|p| {
+                #[cfg(feature = "store")]
+                if let Some(home) = std::env::var_os("USERPROFILE") {
+                    if let Ok(relative) = p.strip_prefix(home) {
+                        return Path::new("%USERPROFILE%").join(relative).display().to_string();
+                    }
+                }
+                p.display().to_string()
+            });
             let dw = (path.chars().count() as i32 * 7 + 6).min(width - 378);
             text!(
                 [margin + 25, footer + 38, dw, 30],
@@ -994,47 +1002,53 @@ impl Ui {
             }
             match self.dialog {
                 A::Settings => {
-                    button!(
-                        A::Updates,
-                        [x, t + 65, 182, 37],
-                        if self.updates {
-                            "☑  Automatic updates"
-                        } else {
-                            "☐  Automatic updates"
-                        },
-                        fg,
-                        soft,
-                        -1
-                    );
-                    if self.ready {
-                        button!(
-                            A::Offer,
-                            [r - 155, t + 65, 155, 37],
-                            "Update ready",
-                            accent,
-                            soft,
-                            -1
-                        );
+                    if cfg!(feature = "store") {
+                        text!([x, t + 65, b, 37], "Microsoft Store edition", 16, true, fg, 0);
                     } else {
                         button!(
-                            if self.checking {
-                                A::None
+                            A::Updates,
+                            [x, t + 65, 182, 37],
+                            if self.updates {
+                                "☑  Automatic updates"
                             } else {
-                                A::CheckUpdates
+                                "☐  Automatic updates"
                             },
-                            [r - 173, t + 65, 173, 37],
-                            if self.checking {
-                                "Checking…"
-                            } else {
-                                "Check for updates"
-                            },
-                            accent,
+                            fg,
                             soft,
                             -1
                         );
+                        if self.ready {
+                            button!(
+                                A::Offer,
+                                [r - 155, t + 65, 155, 37],
+                                "Update ready",
+                                accent,
+                                soft,
+                                -1
+                            );
+                        } else {
+                            button!(
+                                if self.checking {
+                                    A::None
+                                } else {
+                                    A::CheckUpdates
+                                },
+                                [r - 173, t + 65, 173, 37],
+                                if self.checking {
+                                    "Checking…"
+                                } else {
+                                    "Check for updates"
+                                },
+                                accent,
+                                soft,
+                                -1
+                            );
+                        }
                     }
                     for (i, s) in [
-                        if self.checking {
+                        if cfg!(feature = "store") {
+                            "Manage updates in the Microsoft Store library."
+                        } else if self.checking {
                             "Checking GitHub…"
                         } else if !self.check_status.is_empty() {
                             self.check_status.as_str()

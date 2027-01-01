@@ -724,6 +724,7 @@ impl Ui {
             A::CheckUpdates => {
                 self.checking = true;
                 self.check_status.clear();
+                #[cfg(not(feature = "store"))]
                 update::check(true);
             }
             A::Discord => handle(json!({"op":"discord"})),
@@ -1249,6 +1250,7 @@ unsafe fn native_loop(w: HWND) -> R<()> {
     UI.replace(Some(u));
     ShowWindow(w, SW_SHOW);
     UpdateWindow(w);
+    #[cfg(not(feature = "store"))]
     update::start(update::enabled());
     let mut msg: MSG = std::mem::zeroed();
     while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {

@@ -1,3 +1,4 @@
+param([string]$Executable = "./QuenduDock.exe")
 $ErrorActionPreference='Stop'
 Add-Type @'
 using System;
@@ -17,7 +18,7 @@ $manifest=@'
 </assembly>
 '@
 $b=[Text.Encoding]::UTF8.GetBytes($manifest)
-$h=[Theme]::BeginUpdateResource((Resolve-Path ./QuenduDock.exe).Path,$false)
+$h=[Theme]::BeginUpdateResource((Resolve-Path -LiteralPath $Executable).Path,$false)
 $mem=[IO.MemoryStream]::new()
 $writer=[IO.BinaryWriter]::new($mem)
 $sizes=16,20,24,32,40,48,64,128,256
@@ -25,7 +26,7 @@ $writer.Write([uint16]0);$writer.Write([uint16]1);$writer.Write([uint16]$sizes.C
 $i=0
 foreach($n in $sizes){
  $i++
- $data=[IO.File]::ReadAllBytes((Resolve-Path "assets/badge$n.png").Path)
+ $data=[IO.File]::ReadAllBytes((Resolve-Path "$PSScriptRoot/assets/badge$n.png").Path)
  if(![Theme]::UpdateResource($h,3,$i,0,$data,$data.Length)){throw 'Icon error'}
  $writer.Write([byte]($n%256));$writer.Write([byte]($n%256));$writer.Write([uint16]0);$writer.Write([uint16]1);$writer.Write([uint16]32);$writer.Write([uint32]$data.Length);$writer.Write([uint16]$i)
 }

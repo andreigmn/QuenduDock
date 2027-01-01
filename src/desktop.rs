@@ -40,7 +40,7 @@ fn temp() -> PathBuf {
 }
 fn history_file() -> PathBuf {
     PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default())
-        .join("QuenduDock/history.json")
+        .join(DATA_DIR).join("history.json")
 }
 fn history() -> Vec<PathBuf> {
     fs::read(history_file())
@@ -253,6 +253,7 @@ fn handle(v: Value) {
         },
         "chooseVideo" if !BUSY.get() => compression::pick(),
         "cancel" => CANCEL.store(true, SeqCst),
+        #[cfg(not(feature = "store"))]
         "installUpdate" => {
             if !BUSY.get() && !CLOSING.get() && update::request_restart() {
                 CLOSING.set(true);
@@ -265,6 +266,7 @@ fn handle(v: Value) {
                 );
             }
         }
+        #[cfg(not(feature = "store"))]
         "updates" => {
             let failed = update::preference(v["on"] == true).is_err();
             notify(json!({"ready":update::ready(),"updates":update::enabled()}));
