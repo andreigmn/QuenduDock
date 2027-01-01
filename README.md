@@ -2,9 +2,9 @@
 
 # QuenduDock
 
-## [Download for Windows (64-bit)](https://github.com/andreigmn/QuenduDock/releases/latest/download/QuenduDock.exe)
+## Native Windows preview · v2.7.0-beta.1
 
-Run **QuenduDock.exe** or extract the [ZIP](https://github.com/andreigmn/QuenduDock/releases/latest/download/QuenduDock-Windows-x64.zip). The interface uses the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/), which is already installed on most Windows PCs. [Release notes](https://github.com/andreigmn/QuenduDock/releases/latest)
+Run the included **QuenduDock.exe**. The Rust interface uses Win32, GDI+ and Windows Media Foundation. No embedded browser or WebView2 runtime is required. Media playback requires the Windows media components. The preview shares history, helper tools and update settings with the released app. Its appearance preference is stored in %LOCALAPPDATA%\QuenduDock\appearance.txt. It starts in System mode. This unsigned preview can update to v2.7.0 or a newer stable release if automatic updates are enabled.
 
 Save YouTube videos, Shorts and public TikTok videos as MP4, silent MP4 or MP3 files. Choose a resolution, set optional trim times, and save the result on your PC.
 
@@ -23,7 +23,6 @@ The appearance menu in the top right follows Windows by default. Choose **Light*
 QuenduDock is currently available for Windows. These features are planned, with no release dates yet.
 
 - [ ] macOS and Linux versions
-- [ ] Download TikTok photo slideshows
 - [ ] Download media from X posts
 
 ## Using QuenduDock
@@ -39,7 +38,15 @@ QuenduDock is currently available for Windows. These features are planned, with 
 
 Use only media you have permission to download. The app handles one finished video at a time. Live streams and videos requiring sign-in may be unavailable.
 
-### Channel transcripts
+### Transcripts
+
+Choose **Transcripts** and paste a YouTube video, Short or public TikTok video. Preview and search available captions, toggle timestamps, copy the full transcript or download TXT, PDF, Word (.docx) or Markdown. Search filters only the preview. QuenduDock uses published or automatic caption tracks. It does not generate captions from audio. Availability depends on the platform and region. PDF uses the Windows Consolas font. For text outside its character coverage, use Word or UTF-8 text.
+
+### TikTok slideshows
+
+Choose **Slides**, paste a public TikTok photo link and select **Download ZIP**. Full photo links pasted in Video open Slides automatically. For short share links, choose Slides first. Images are numbered in post order. If a slide is unavailable, the app discards the incomplete archive. No soundtrack is included.
+
+### YouTube channels in Transcripts
 
 Paste a YouTube channel link such as `https://www.youtube.com/@YouTube` and choose **Download transcripts**. A link to a channel tab also scans the whole channel, including Shorts and archived streams. Select **Change** before starting to choose the parent folder.
 
@@ -73,8 +80,10 @@ The build produces an unsigned `QuenduDock.exe` in the project root. The build s
 ## Project files
 
 - `src/main.rs` contains the window, link validation, helper setup, download and trim logic, and unit tests.
-- `src/desktop.rs` hosts WebView2 and handles playback, TikTok links and UI events.
-- `src/index.html` contains the embedded interface and artwork.
+- `src/desktop.rs` handles tasks, history and TikTok links.
+- `src/native.rs` handles native controls, input, window events and theme changes.
+- `src/layout.rs` and `src/paint.rs` draw the interface from the bundled assets.
+- `src/player.rs` loads Media Foundation on demand for playback.
 - `Cargo.lock` pins the Rust dependencies.
 - `assets/` contains the mascot at each Windows icon size.
 

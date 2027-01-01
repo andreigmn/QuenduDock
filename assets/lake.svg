@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="524" viewBox="0 0 480 262" preserveAspectRatio="xMidYMid slice" role="img" aria-label="A little sailboat heads home across a mountain lake at sunset">
+<defs>
+<linearGradient id="sky" x2="0" y2="1"><stop stop-color="#92baff"/><stop offset=".46" stop-color="#ffdfcb"/><stop offset=".66" stop-color="#ffc294"/></linearGradient>
+<linearGradient id="lake" x2="0" y2="1"><stop stop-color="#ffd6a8"/><stop offset=".32" stop-color="#87afff"/><stop offset="1" stop-color="#2960d8"/></linearGradient>
+<linearGradient id="hill"><stop stop-color="#264cb6"/><stop offset="1" stop-color="#8199ed"/></linearGradient>
+<path id="pine" d="M0 0l-7 19 4-2-9 16 6-2-9 14h30L6 31l6 2-9-16 4 2Z"/>
+</defs>
+<path fill="url(#sky)" d="M0 0h480v262H0z"/>
+<circle cx="293" cy="111" r="67" fill="#fff3bc" opacity=".23"/><circle cx="293" cy="111" r="45" fill="#fff3bc" opacity=".42"/><circle cx="293" cy="111" r="34" fill="#fffbd7"/>
+<path fill="#fff6eb" opacity=".8" d="M35 64q14-10 33-9 19-28 39-4 18-3 28 8l33 5ZM345 78l27-5q17-24 34-4l35 9ZM175 90l32-7 29 7Z"/>
+<path fill="#a2abe2" d="M0 123l91-33 42 21 55-31 89 58 51-20 45 12 107-55v101H0Z"/>
+<path fill="#f3e7ed" d="M152 100l36-20 37 24-32-12-5 5-9-5Z"/>
+<path fill="url(#hill)" d="M0 70q70 12 136 62l32-8 99 37H0Z"/><path fill="#627ed9" d="M480 100q-52 2-114 39l-25-3-69 25h208Z"/>
+<path fill="url(#lake)" d="M0 158h480v104H0Z"/>
+<path fill="#fff1ce" opacity=".85" d="M250 159h83l-38 4 23 3-53 2 41 2-26 4 40 4-61 1 36-4-29-3 18-7Z"/>
+<path stroke="#fff5df" stroke-linecap="round" opacity=".78" d="M114 177h85m22 13h48m-107 18h52m56 11h81m-110-17h39m81-29h29m-121 62h-63"/>
+<path fill="#274da9" d="M0 125q88 18 143 37l52 6H0ZM480 127l-103 29-34 7h137Z"/>
+<g fill="#23499c"><use href="#pine" transform="translate(104 124) scale(.8)"/><use href="#pine" x="85" y="115"/><use href="#pine" x="420" y="109"/><use href="#pine" x="442" y="99"/></g>
+<g fill="#173881"><path d="M0 181q62-5 116 40l55 8 44 33H0ZM480 188l-58 21-36 19-32 6-40 28h166Z"/>
+<use href="#pine" transform="translate(32 86) scale(2.6)"/><use href="#pine" transform="translate(74 133) scale(1.7)"/><use href="#pine" x="106" y="171"/><use href="#pine" transform="translate(451 106) scale(2.3)"/><use href="#pine" transform="translate(410 156) scale(1.5)"/></g>
+<path fill="#fff9e8" d="M320 148v45h-28Z"/><path fill="#ff9564" d="M324 158v35h19Z"/><path fill="#15357c" d="M289 197h58l-9 7h-40Z"/>
+<path stroke="#344e8a" stroke-linecap="round" stroke-width="2" fill="none" d="M212 53q6-2 10 5 2-7 9-9m-38 17q5-1 8 4 2-6 7-6m33-27q5-1 8 4 2-6 7-6"/>
+</svg>

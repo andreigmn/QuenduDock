@@ -76,7 +76,8 @@ fn manifest(bytes: &[u8], installed: &str) -> Option<[u8; 32]> {
         return None;
     }
     let (v, hash) = data.strip_prefix("QuenduDock-win64 ")?.split_once(' ')?;
-    if version(v)? <= version(installed)? {
+    let stable = installed.split_once('-').map_or(installed, |p| p.0);
+    if version(v)? < version(stable)? || (installed == stable && version(v)? == version(stable)?) {
         return None;
     }
     decode(hash)

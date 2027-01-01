@@ -1,5 +1,6 @@
 #![windows_subsystem = "windows"]
 mod compression;
+mod exports;
 mod transcripts;
 mod update;
 use std::{
@@ -42,12 +43,18 @@ struct Request {
 type Event = serde_json::Value;
 static CANCEL: AtomicBool = AtomicBool::new(false);
 static WINDOW: AtomicIsize = AtomicIsize::new(0);
+// Keep Rust values in-process. Window messages carry only a wake-up signal.
+static EVENTS: std::sync::Mutex<std::collections::VecDeque<Event>> =
+    std::sync::Mutex::new(std::collections::VecDeque::new());
 fn notify(e: Event) {
-    unsafe {
-        let p = Box::into_raw(Box::new(e));
-        if PostMessageW(WINDOW.load(SeqCst) as HWND, WM_APP + 1, 0, p as isize) == 0 {
-            drop(Box::from_raw(p))
-        }
+    let w = WINDOW.load(SeqCst) as HWND;
+    if w.is_null() {
+        return;
+    }
+    let mut queue = EVENTS.lock().unwrap();
+    queue.push_back(e);
+    if unsafe { PostMessageW(w, WM_APP + 1, 0, 0) } == 0 {
+        queue.pop_back();
     }
 }
 fn status(s: &str) {
@@ -136,9 +143,19 @@ fn execute(c: &mut Command, mut line: impl FnMut(&str)) -> R<()> {
     };
     let mut errors = child.stderr.take().unwrap();
     let err = thread::spawn(move || {
-        let mut s = String::new();
-        let _ = errors.read_to_string(&mut s);
-        s
+        // Drain stderr continuously, retaining only its useful tail.
+        let mut tail = Vec::new();
+        let mut chunk = [0; 8192];
+        while let Ok(n) = errors.read(&mut chunk) {
+            if n == 0 {
+                break;
+            }
+            if tail.len() + n > 65536 {
+                tail.drain(..32768);
+            }
+            tail.extend_from_slice(&chunk[..n]);
+        }
+        String::from_utf8_lossy(&tail).into_owned()
     });
     let stdout = child.stdout.take().unwrap();
     let reader = thread::spawn(move || {
@@ -173,7 +190,12 @@ fn execute(c: &mut Command, mut line: impl FnMut(&str)) -> R<()> {
             break child.wait();
         }
         match child.try_wait() {
-            Ok(None) => thread::sleep(std::time::Duration::from_millis(100)),
+            Ok(None) => unsafe {
+                windows_sys::Win32::System::Threading::WaitForSingleObject(
+                    child.as_raw_handle(),
+                    100,
+                );
+            },
             Ok(Some(v)) => break Ok(v),
             Err(e) => break Err(e),
         }
@@ -638,11 +660,11 @@ fn main() {
         wc.lpszClassName = name.as_ptr();
         wc.lpfnWndProc = Some(procwin);
         wc.hCursor = LoadCursorW(null_mut(), IDC_ARROW);
-        wc.hbrBackground = GetStockObject(WHITE_BRUSH) as _;
+        wc.hbrBackground = null_mut();
         RegisterClassW(&wc);
         let dpi = GetDpiForSystem() as i32;
         let scale = |v: i32| (v * dpi + 48) / 96;
-        let style = WS_OVERLAPPEDWINDOW;
+        let style = WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN;
         let mut rect = RECT {
             left: 0,
             top: 0,
@@ -670,6 +692,15 @@ fn main() {
             return;
         }
         WINDOW.store(w as isize, SeqCst);
+        let small = LoadImageW(
+            ins,
+            1 as _,
+            IMAGE_ICON,
+            GetSystemMetrics(SM_CXSMICON),
+            GetSystemMetrics(SM_CYSMICON),
+            LR_SHARED,
+        );
+        SendMessageW(w, WM_SETICON, ICON_SMALL as usize, small as isize);
         let ico = LoadImageW(ins, 1 as _, IMAGE_ICON, scale(48), scale(48), 0);
         SendMessageW(w, WM_SETICON, ICON_BIG as usize, ico as isize);
         let mut path = [0u16; 260];
@@ -690,12 +721,7 @@ fn main() {
 
         DIR.replace(base.join("QuenduDock"));
         if let Err(e) = run_ui(w) {
-            MessageBoxW(
-                w,
-                wide(&format!("QuenduDock needs Microsoft Edge WebView2.\n{e}")).as_ptr(),
-                name.as_ptr(),
-                MB_ICONERROR,
-            );
+            MessageBoxW(w, wide(&e).as_ptr(), name.as_ptr(), MB_ICONERROR);
         }
         CoUninitialize();
         update::finish();
