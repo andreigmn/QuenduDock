@@ -3,8 +3,8 @@ use super::*;
 // Keep only the signed playback URL and request headers in memory.
 pub(super) struct FrameSource {
     pub(super) url: String,
-    headers: Vec<String>,
-    hls: bool,
+    pub(super) headers: Vec<String>,
+    pub(super) hls: bool,
     resolved: std::time::Instant,
 }
 
@@ -70,7 +70,7 @@ impl FrameSource {
             "-rw_timeout",
             "15000000",
         ]);
-        if !self.headers.is_empty() {
+        if !self.headers.is_empty() && (cfg!(windows) || self.hls) {
             ff.arg("-headers")
                 .arg(format!("{}\r\n", self.headers.join("\r\n")));
         }
@@ -105,6 +105,9 @@ impl FrameSource {
             if response.is_err() || !partial {
                 return Err("Could not verify partial access at full resolution. No full download was started.".into());
             }
+            #[cfg(unix)]
+            ff.args(["-seekable","1"]);
+            #[cfg(windows)]
             ff.args([
                 "-seekable",
                 "1",

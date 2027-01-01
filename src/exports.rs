@@ -38,6 +38,11 @@ pub fn frame(
 ) -> R<(String, u32, u32)> {
     let mut ff = command(ffmpeg);
     source.configure(&mut ff)?;
+    #[cfg(unix)]
+    if !source.hls {
+        let relay=crate::ranges::serve(source.url.clone(),source.headers.clone()).map_err(err)?;
+        return render_frame(&mut ff, std::ffi::OsStr::new(&relay.url),base,ms,min_resolution)
+    }
     render_frame(
         &mut ff,
         std::ffi::OsStr::new(&source.url),

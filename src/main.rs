@@ -50,6 +50,8 @@ struct Info {
     frame_source: Option<std::sync::Arc<FrameSource>>,
 }
 mod frame_source;
+#[cfg(unix)]
+mod ranges;
 use frame_source::FrameSource;
 struct Request {
     silent: bool,

@@ -25,3 +25,4 @@ jobs:
           flatpak install --noninteractive --user flathub org.freedesktop.Platform//25.08 org.freedesktop.Sdk//25.08 org.electronjs.Electron2.BaseApp//25.08
           flatpak run --command=sh org.freedesktop.Platform//25.08 -c 'which ffmpeg ffprobe python3 curl; ffmpeg -hide_banner -encoders | grep -E "264|mp3"; ffmpeg -hide_banner -h protocol=http | grep request || true'
       - run: cargo test --locked
+      - run: bash desktop/test.sh
