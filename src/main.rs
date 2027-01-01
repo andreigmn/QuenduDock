@@ -28,6 +28,8 @@ struct Info {
     poster: String,
 }
 struct Request {
+    silent: bool,
+    mp3: bool,
     url: String,
     title: String,
     dir: PathBuf,
@@ -423,7 +425,13 @@ impl Tools {
             format!("[height={q}][width>={q}]"),
             format!("[width={q}][height>={q}]"),
         ]
-        .map(|f| format!("bv{f}+ba/b{f}/bv{f}"))
+        .map(|f| {
+            if r.silent {
+                format!("bv{f}/b{f}")
+            } else {
+                format!("bv{f}+ba/b{f}/bv{f}")
+            }
+        })
         .join("/");
         execute(
             self.youtube().current_dir(tmp).args([
@@ -436,7 +444,7 @@ impl Tools {
                 "-S",
                 "vcodec:h264,acodec:aac",
                 "-f",
-                &fmt,
+                if r.mp3 { "ba/b" } else { &fmt },
                 "--merge-output-format",
                 "mkv",
                 "-o",
@@ -451,6 +459,10 @@ impl Tools {
             .map(|d| d.path())
             .find(|p| p.file_stem() == Some("source".as_ref()))
             .ok_or("No video file received.")?;
+        self.export_mp4(r, tmp, &input)
+    }
+    fn export_mp4(&self, r: &Request, tmp: &Path, input: &Path) -> R<String> {
+        let q = r.size;
         let trim = r.start > 0 || r.end != r.len;
         status(if trim {
             "Trimming clip…"
@@ -484,30 +496,55 @@ impl Tools {
         if trim {
             c.args(["-t", &((r.end - r.start) as f64 / 1000.).to_string()]);
         }
-        c.args(["-map", "0:v:0", "-map", "0:a:0?", "-c:v"]);
-        if !trim && codecs.lines().any(|s| s == "h264") {
-            c.arg("copy");
+        if r.mp3 {
+            execute(
+                c.args([
+                    "-map",
+                    "0:a:0",
+                    "-vn",
+                    "-c:a",
+                    "libmp3lame",
+                    "-b:a",
+                    "192k",
+                    "result.mp3",
+                ]),
+                |_| {},
+            )?;
         } else {
-            c.args([
-                "libx264",
-                "-preset",
-                "veryfast",
-                "-crf",
-                "18",
-                "-threads",
-                "3",
-                "-pix_fmt",
-                "yuv420p",
-                "-vf",
-                "pad=ceil(iw/2)*2:ceil(ih/2)*2",
-            ]);
+            c.args(["-map", "0:v:0"]);
+            if r.silent {
+                c.arg("-an");
+            } else {
+                c.args(["-map", "0:a:0?"]);
+            }
+            c.arg("-c:v");
+            if !trim && codecs.lines().any(|s| s == "h264") {
+                c.arg("copy");
+            } else {
+                c.args([
+                    "libx264",
+                    "-preset",
+                    "veryfast",
+                    "-crf",
+                    "18",
+                    "-threads",
+                    "3",
+                    "-pix_fmt",
+                    "yuv420p",
+                    "-vf",
+                    "pad=ceil(iw/2)*2:ceil(ih/2)*2",
+                ]);
+            }
+            if !r.silent {
+                if !trim && codecs.lines().any(|s| s == "aac") {
+                    c.args(["-c:a", "copy"]);
+                } else {
+                    c.args(["-c:a", "aac", "-b:a", "192k"]);
+                }
+            }
+            execute(c.args(["-movflags", "+faststart", "result.mp4"]), |_| {})?;
         }
-        if !trim && codecs.lines().any(|s| s == "aac") {
-            c.args(["-c:a", "copy"]);
-        } else {
-            c.args(["-c:a", "aac", "-b:a", "192k"]);
-        }
-        execute(c.args(["-movflags", "+faststart", "result.mp4"]), |_| {})?;
+        let ext = if r.mp3 { "mp3" } else { "mp4" };
         let mut name: String = r
             .title
             .chars()
@@ -524,9 +561,14 @@ impl Tools {
         if name.is_empty() || name.split('.').next().unwrap_or("").len() <= 4 {
             name = format!("Video - {name}")
         }
-        name += &format!(" - {q}p");
+        if !r.mp3 {
+            name += &format!(" - {q}p");
+        }
         if trim {
             name += &format!(" ({}-{}s)", r.start as f64 / 1000., r.end as f64 / 1000.)
+        }
+        if r.silent {
+            name += " - silent";
         }
         for i in 1..10000 {
             let suffix = if i == 1 {
@@ -534,14 +576,14 @@ impl Tools {
             } else {
                 format!(" ({i})")
             };
-            let file = format!("{name}{suffix}.mp4");
+            let file = format!("{name}{suffix}.{ext}");
             let dest = r.dir.join(&file);
             if dest.exists() {
                 continue;
             }
             if unsafe {
                 MoveFileWLocal(
-                    wide(&tmp.join("result.mp4").to_string_lossy()).as_ptr(),
+                    wide(&tmp.join(format!("result.{ext}")).to_string_lossy()).as_ptr(),
                     wide(&dest.to_string_lossy()).as_ptr(),
                 )
             } != 0
@@ -689,4 +731,88 @@ mod tests {
         assert_eq!(time("-1"), None);
         assert_eq!(time(&clock(123456)), Some(123456));
     }
+}
+
+#[test]
+#[ignore = "Set QD_FFMPEG to the path of ffmpeg.exe with ffprobe alongside it"]
+fn export_audio_tracks() {
+    let dir = std::env::temp_dir().join(format!("qd-export-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let tools = Tools {
+        ff: std::env::var_os("QD_FFMPEG").unwrap().into(),
+        yt: PathBuf::new(),
+        node: PathBuf::new(),
+    };
+    let input = dir.join("input.mp4");
+    assert!(command(&tools.ff)
+        .args([
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=size=160x90:duration=2",
+            "-f",
+            "lavfi",
+            "-i",
+            "anullsrc=d=2",
+            "-c:v",
+            "libx264",
+            "-c:a",
+            "aac"
+        ])
+        .arg(&input)
+        .status()
+        .unwrap()
+        .success());
+    for (silent, mp3) in [(true, false), (false, false), (false, true)] {
+        for start in [0, 500] {
+            let r = Request {
+                url: String::new(),
+                title: "Local test".into(),
+                dir: dir.clone(),
+                size: 90,
+                start,
+                end: 2000,
+                len: 2000,
+                silent,
+                mp3,
+            };
+            let saved = tools.export_mp4(&r, &dir, &input).unwrap();
+            let name = saved.strip_prefix("Saved  •  ").unwrap();
+            assert_eq!(name.ends_with(" - silent.mp4"), silent);
+            let probe = command(&tools.ff.with_file_name("ffprobe.exe"))
+                .args([
+                    "-v",
+                    "error",
+                    "-show_entries",
+                    "stream=codec_type:format=duration",
+                    "-of",
+                    "json",
+                ])
+                .arg(dir.join(name))
+                .output()
+                .unwrap();
+            let data: Event = serde_json::from_slice(&probe.stdout).unwrap();
+            let streams = data["streams"].as_array().unwrap();
+            if mp3 {
+                assert_eq!(streams.len(), 1);
+                assert_eq!(streams[0]["codec_type"], "audio");
+                assert!(name.ends_with(".mp3"));
+            } else {
+                assert_eq!(streams[0]["codec_type"], "video");
+                assert_eq!(streams.len(), if silent { 1 } else { 2 });
+                if !silent {
+                    assert_eq!(streams[1]["codec_type"], "audio");
+                }
+            }
+            let duration: f64 = data["format"]["duration"]
+                .as_str()
+                .unwrap()
+                .parse()
+                .unwrap();
+            assert!((duration - (2000 - start) as f64 / 1000.).abs() < 0.1);
+        }
+    }
+    fs::remove_dir_all(dir).unwrap();
 }

@@ -2,11 +2,11 @@
 
 # QuenduDock
 
-## [Download for Windows (64-bit)](https://github.com/andreigmn/QuenduDock/releases/latest/download/QuenduDock-Windows-x64.zip)
+## [Download for Windows (64-bit)](https://github.com/andreigmn/QuenduDock/releases/latest/download/QuenduDock.exe)
 
-Extract the ZIP and open **QuenduDock.exe**. You can also download the [standalone EXE](https://github.com/andreigmn/QuenduDock/releases/latest/download/QuenduDock.exe). The interface uses the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/), which is already installed on most Windows PCs. [Release notes](https://github.com/andreigmn/QuenduDock/releases/latest)
+Run **QuenduDock.exe** or extract the [ZIP](https://github.com/andreigmn/QuenduDock/releases/latest/download/QuenduDock-Windows-x64.zip). The interface uses the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/), which is already installed on most Windows PCs. [Release notes](https://github.com/andreigmn/QuenduDock/releases/latest)
 
-Save YouTube videos, Shorts and public TikTok videos as MP4 files. Choose a resolution, set optional trim times, and save the result on your PC.
+Save YouTube videos, Shorts and public TikTok videos as MP4, silent MP4 or MP3 files. Choose a resolution, set optional trim times, and save the result on your PC.
 
 **Windows 10 or 11 x64** · **Rust and Win32** · **MIT license**
 
@@ -17,15 +17,17 @@ QuenduDock is currently available for Windows. These features are planned, with 
 - [ ] macOS and Linux versions
 - [ ] Download TikTok photo slideshows
 - [ ] Download media from X posts
-- [ ] Save audio only
-- [ ] Download videos without sound
 
 ## Using QuenduDock
 
 1. Open **QuenduDock.exe**.
 2. Paste a YouTube, Shorts or TikTok video link. The app checks available resolutions and requests the thumbnail. **Play preview** loads a temporary full-length copy at a lower quality when available. **Play selection** starts at your trim point. Saving downloads the selected quality separately.
 3. Choose a quality. Keep the default times for the full video or set a range. For example, enter `0:05` and `0:20` to save a 15-second clip.
-4. Choose **Download MP4**. Use **Open folder** to find it in your Videos folder under QuenduDock, or select **Change** to choose another folder.
+4. Choose **MP4**, **MP4 · No sound** or **MP3 · Audio only** under Export and click the save button. Use **Open folder** to find it in your Videos folder under QuenduDock, or select **Change** to choose another folder.
+
+**Batch** accepts up to 100 links, one per line. It skips exact duplicates and saves full videos at the best available quality or exports MP3 at 192 kbps. After partial failures, reopen Batch to retry the remaining links.
+
+**History** lists the last 100 media downloads. File paths are stored locally in `%LOCALAPPDATA%\QuenduDock\history.json`. Clear history removes the list and keeps your media.
 
 Use only media you have permission to download. The app handles one finished video at a time. Live streams and videos requiring sign-in may be unavailable.
 

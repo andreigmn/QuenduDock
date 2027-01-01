@@ -888,7 +888,7 @@ dependencies = [
 
 [[package]]
 name = "quendudock"
-version = "2.4.1"
+version = "2.5.0"
 dependencies = [
  "raw-window-handle",
  "serde_json",
