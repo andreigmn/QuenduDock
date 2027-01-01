@@ -1,17 +1,24 @@
-# QuenduDock desktop preview 0.1
+# QuenduDock desktop 0.2.0
 
-Save single public YouTube and TikTok videos as MP4 or MP3. Choose a maximum video height and optional start and end times in whole seconds. Cuts can align to nearby keyframes. Use only material you have permission to save.
+This release uses the Windows edition's Rust media engine with a separate Electron interface on Linux and macOS. No browser tab or background HTTP control server is required.
 
 ## Linux
 
-Choose x86_64 for Intel or AMD, aarch64 for 64-bit ARM. With Flatpak and Flathub configured, open the matching .flatpak file in your software center or run these commands from the download directory.
+Choose x86_64 for Intel or AMD, aarch64 for 64-bit ARM. Both Linux packages include yt-dlp and Deno. Save files you have permission to use.
+
+**Flatpak** is the easiest setup if you already use Flatpak. Set up Flathub for the Freedesktop runtime. From the directory containing the downloaded bundle, run
 
     flatpak install --user ./QuenduDock-$(uname -m).flatpak
     flatpak run com.quenduhub.QuenduDock
 
-This standalone bundle uses the Freedesktop 25.08 runtime and includes yt-dlp and Deno. It needs network and Downloads access. Install newer bundles manually. It is not listed on Flathub.
+For an existing manual installation, add --reinstall to the install command. The bundle is hosted on GitHub. It uses the runtime's Python, FFmpeg and curl. Give the app access to other files or folders with the system picker. Portal support varies by desktop. Downloads is the default.
 
-Alternatively extract the Linux tar.gz, install current yt-dlp with EJS, Deno, FFmpeg (including ffprobe) and xdg-utils, and run ./quendudock in a terminal.
+**AppImage** needs a modern Linux desktop with FUSE, GTK 3, Chromium user namespaces, Python 3.10+, curl, FFmpeg and ffprobe with H.264, AAC and MP3 support. Mark the downloaded file executable in Properties or run
+
+    chmod +x QuenduDock-$(uname -m).AppImage
+    ./QuenduDock-$(uname -m).AppImage
+
+Use Flatpak if the desktop restricts sandbox creation. Leave system security settings enabled.
 
 ## macOS
 
@@ -19,14 +26,21 @@ Use arm64 for Apple silicon or x86_64 for Intel. Install the helpers using Homeb
 
     brew install yt-dlp ffmpeg deno
 
-Unzip, move QuenduDock.app to Applications and open it. This preview has an ad hoc signature and no Apple notarization. Gatekeeper may block it. Verify the archive against the published SHA-256 before deciding whether to approve the app in System Settings → Privacy & Security. Leave system protections enabled.
+Unzip, move QuenduDock.app into Applications and open it. This preview is ad hoc signed and has no Apple notarization. Gatekeeper may block it. Verify the archive against the published SHA-256 before deciding whether to approve the app in System Settings → Privacy & Security.
 
-## Using the preview
+## Using QuenduDock
 
-Your default browser opens a local session on 127.0.0.1. The local process runs yt-dlp and FFmpeg and saves to Downloads/QuenduDock. The tools contact the media site and its providers. Browser history and partial files can remain. Choose Quit to exit. Closing the tab ends the session after ten idle minutes. If a browser does not open, launch from a terminal and use the printed session link. Keep it private.
+- **Video** checks a public YouTube, Shorts or TikTok link. Choose MP4, silent MP4 or MP3. Drag the handles or enter times such as 0:05 and 0:20. Preview downloads a temporary copy. Save frame reads the highest advertised resolution. Access requires a seekable stream. Results depend on available formats and site restrictions.
+- **Transcripts** previews captions, searches them and exports TXT, Markdown, PDF or Word. PDF uses Roboto Mono. Use UTF-8 text or Word for characters the font lacks. Paste a YouTube channel URL or @handle for a new-file goal or the entire channel. Keep the bracketed IDs and .quendudock-jobs directory for resume. Check report.log for interruptions.
+- **Compression** converts local video to MP4 and checks the requested size in decimal MB. It leaves the original alone.
+- **Slides** saves TikTok photos in a numbered ZIP without the soundtrack.
+- **Batch** processes up to 100 unique links. Reopen Batch to retry failed lines. **History** retains 100 recent paths. Clearing the list keeps the files.
+- **Settings** can check for GitHub releases on startup. Download and install updates manually. The Windows signed installer and update channel do not apply here.
 
-Use a direct public video link. Availability depends on the site, region and installed tools. Existing matching files are skipped. The preview lacks the Windows player, frame capture, transcript tools, compression, slideshows, batch queue, persistent history and updater.
+## Privacy and updates
 
-## Building
+QuenduDock keeps preferences and paths in the desktop app's local user data, and channel journals in the selected destination. The media tools contact the source platform, media providers and caption services. Pasting a link can start a metadata request. Automatic release checks contact GitHub only if enabled. No account is needed. Temporary files can remain after a forced quit. Use current packages and keep external helpers updated.
 
-From this directory on Linux or macOS with Go 1.27.5, run go test ./... and go build . for the standalone executable. See the Desktop preview workflow for packaging and integration tests.
+## Build and verification
+
+See .github/workflows/desktop.yml, desktop/test.sh and desktop/build.sh. The window uses the local desktop files, the icon artwork from assets, and the engine compiled from src. The two processes communicate over pipes. Native file dialogs, system fonts, preview controls and update installation differ from Windows. This preview was tested with generated media and offline fixtures. Live platform, codec, desktop portal and display server behavior can vary.

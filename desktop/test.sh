@@ -3,10 +3,12 @@ set -euo pipefail
 mkdir -p test-tools
 if [[ $(uname) == Darwin ]]; then
   if [[ $(uname -m) == x86_64 ]]; then
-    npm install --prefix "$PWD/test-tools" --ignore-scripts --no-audit --no-fund @ffmpeg-installer/darwin-x64@4.1.0 @ffprobe-installer/darwin-x64@5.1.0
     for tool in ffmpeg ffprobe; do
-      install -m755 "test-tools/node_modules/@$tool-installer/darwin-x64/$tool" test-tools/
+      curl -fsSL --retry 3 "https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1/$tool-darwin-x64" -o "test-tools/$tool"
     done
+    echo 'ebdddc936f61e14049a2d4b549a412b8a40deeff6540e58a9f2a2da9e6b18894  test-tools/ffmpeg' | shasum -a 256 -c -
+    echo 'fa3add0ce901f7241abe0dfc0155d958fc834aca3f8ce61f87cc712ae669c1e0  test-tools/ffprobe' | shasum -a 256 -c -
+    chmod +x test-tools/ffmpeg test-tools/ffprobe
   else
     command -v ffmpeg || brew install ffmpeg
   fi
