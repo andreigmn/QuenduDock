@@ -2,11 +2,11 @@
 
 # QuenduDock
 
-## Linux and macOS · Desktop 0.2.0 preview
+## Linux and macOS · Desktop 0.3.0 preview
 
-[Download AppImage, Flatpak or Mac app](https://github.com/andreigmn/QuenduDock/releases/tag/desktop-v0.2.0) · [Installation and requirements](desktop/README.md)
+[Download AppImage, Flatpak or Mac app](https://github.com/andreigmn/QuenduDock/releases/tag/desktop-v0.3.0) · [Installation and requirements](desktop/README.md)
 
-Linux and macOS share the Windows Rust media engine. The Electron desktop window includes Video, Transcripts, Compression and Slides, plus batch processing, history, file dialogs, themes, preview and frame capture. Choose x86_64 for Intel or AMD, aarch64 for 64-bit ARM Linux, or arm64 for Apple silicon. The preview checks for updates on request and installs them manually. The instructions below describe the Windows edition.
+Linux and macOS share the Windows Rust media engine. The native Rust window uses egui and the Windows artwork. It includes Video, Transcripts, Compression and Slides, plus batch processing, history, file dialogs, themes, preview and frame capture. Choose x86_64 for Intel or AMD, aarch64 for 64-bit ARM Linux, or arm64 for Apple silicon. Check for updates in Settings and install them manually. The instructions below describe the Windows edition.
 
 ## Native Windows · v2.8.0
 
