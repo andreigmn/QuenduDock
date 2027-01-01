@@ -16,6 +16,7 @@ modules:
     buildsystem: simple
     build-commands:
       - cp -a usr/bin /app/
+      - cp -a usr/lib /app/
       - cp -a usr/share /app/
       - install -Dm644 quendudock.png /app/share/icons/hicolor/256x256/apps/com.quenduhub.QuenduDock.png
       - install -Dm644 quendudock.desktop /app/share/applications/com.quenduhub.QuenduDock.desktop

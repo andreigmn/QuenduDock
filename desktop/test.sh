@@ -23,7 +23,7 @@ ffmpeg -v error -f lavfi -i testsrc2=size=1280x720:rate=24:duration=5 -f lavfi -
 # The compression test requires a 19 MB input even with highly efficient encoders.
 python3 -c 'import os; f=open(os.environ["QD_VIDEO"],"ab"); f.write(bytes(max(0,20000000-f.tell())))'
 cargo test --release --locked -p quendu-ui native_preview -- --ignored
-for test in manual_cancel_resume preview_frames export_audio_tracks compression_limit partial_quality; do
+for test in native_workflows manual_cancel_resume preview_frames export_audio_tracks compression_limit partial_quality; do
   cargo test --release --locked "$test" -- --ignored --nocapture > "$test.log" 2>&1 || { tail -40 "$test.log"; exit 1; }
   grep '1 passed' "$test.log"
   grep 'ms: requested' "$test.log" || true

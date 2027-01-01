@@ -1,6 +1,6 @@
-# QuenduDock desktop 0.2.0
+# QuenduDock desktop 0.3.0
 
-This release uses the Windows edition's Rust media engine with a separate Electron interface on Linux and macOS. No browser tab or background HTTP control server is required.
+The interface and media engine run in one native Rust application. The window uses egui, the Windows artwork and the shared Rust export code. FFmpeg decodes previews and Rodio plays the audio.
 
 ## Linux
 
@@ -13,12 +13,12 @@ Choose x86_64 for Intel or AMD, aarch64 for 64-bit ARM. Both Linux packages incl
 
 For an existing manual installation, add --reinstall to the install command. The bundle is hosted on GitHub. It uses the runtime's Python, FFmpeg and curl. Give the app access to other files or folders with the system picker. Portal support varies by desktop. Downloads is the default.
 
-**AppImage** needs a modern Linux desktop with FUSE, GTK 3, Chromium user namespaces, Python 3.10+, curl, FFmpeg and ffprobe with H.264, AAC and MP3 support. Mark the downloaded file executable in Properties or run
+**AppImage** needs a modern Linux desktop with FUSE, OpenGL, ALSA, xdg-utils, an XDG file chooser portal, Python 3.10+, curl, FFmpeg and ffprobe with H.264, AAC and MP3 support. Mark the downloaded file executable in Properties or run
 
     chmod +x QuenduDock-$(uname -m).AppImage
     ./QuenduDock-$(uname -m).AppImage
 
-Use Flatpak if the desktop restricts sandbox creation. Leave system security settings enabled.
+If FUSE is unavailable, use Flatpak or start the AppImage with --appimage-extract-and-run.
 
 ## macOS
 
@@ -43,4 +43,4 @@ QuenduDock keeps preferences and paths in the desktop app's local user data, and
 
 ## Build and verification
 
-See .github/workflows/desktop.yml, desktop/test.sh and desktop/build.sh. The window uses the local desktop files, the icon artwork from assets, and the engine compiled from src. The two processes communicate over pipes. Native file dialogs, system fonts, preview controls and update installation differ from Windows. This preview was tested with generated media and offline fixtures. Live platform, codec, desktop portal and display server behavior can vary.
+See .github/workflows/desktop.yml, desktop/test.sh and desktop/build.sh. Run cargo build --locked --release at the repository root. The window uses the Rust code under desktop and the engine under src. The preview decodes at 25 frames per second. Saved frames use the high-resolution stream. Native file dialogs, system fonts, preview controls and update installation differ from Windows. This preview was tested with generated media and offline fixtures. Live platform, codec, desktop portal and display server behavior can vary.

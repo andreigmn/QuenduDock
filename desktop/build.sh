@@ -2,6 +2,7 @@
 set -euo pipefail
 cargo build --locked --release
 cd desktop
+python3 notices.py
 mkdir -p ../dist/release ../dist/checks
 dest="$PWD/../dist/release"
 screen="$PWD/../dist/checks/window.png"
@@ -20,7 +21,7 @@ if [[ $(uname) == Darwin ]]; then
     cp "../assets/badge$size.png" "badge.iconset/icon_${size}x$size.png"
   done
   iconutil -c icns badge.iconset
-  cp badge.icns ../LICENSE ../Third-party.txt README.md OFL.txt "$root/Resources/"
+  cp badge.icns ../LICENSE ../Third-party.txt Rust-notices.txt README.md OFL.txt "$root/Resources/"
   cp Info.plist "$root/"
   install -m755 "$exe" "$root/MacOS/QuenduDock"
   codesign --force --sign - QuenduDock.app
@@ -35,7 +36,13 @@ else
   ldd "$exe"
   mkdir -p AppDir/usr/bin AppDir/usr/share/doc/quendudock
   install -m755 "$exe" ../test-tools/yt-dlp AppDir/usr/bin/
-  cp ../LICENSE ../Third-party.txt README.md OFL.txt *-LICENSE AppDir/usr/share/doc/quendudock/
+  cp ../LICENSE ../Third-party.txt Rust-notices.txt README.md OFL.txt *-LICENSE AppDir/usr/share/doc/quendudock/
+  mkdir -p AppDir/usr/lib
+  for pkg in libxkbcommon-x11-0 libxcb-xkb1; do
+    lib=$(dpkg -L "$pkg" | grep -E '/[^/]+\.so\.[0-9]+$' | head -1)
+    cp -L "$lib" AppDir/usr/lib/
+    cp "/usr/share/doc/$pkg/copyright" "AppDir/usr/share/doc/quendudock/$pkg-copyright"
+  done
   install -m755 AppRun AppDir/
   cp ../assets/badge256.png AppDir/quendudock.png
   sed 's/^Icon=.*/Icon=quendudock/' "$id.desktop" > AppDir/quendudock.desktop
