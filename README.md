@@ -2,11 +2,11 @@
 
 # QuenduDock
 
-## Linux and macOS preview
+## Linux and macOS · Desktop 0.2.0 preview
 
-[Download the desktop preview](https://github.com/andreigmn/QuenduDock/releases/tag/desktop-v0.1.0) · [Setup and limitations](desktop/README.md)
+[Download AppImage, Flatpak or Mac app](https://github.com/andreigmn/QuenduDock/releases/tag/desktop-v0.2.0) · [Installation and requirements](desktop/README.md)
 
-Choose a Linux Flatpak or tarball for x86_64 or aarch64, or a Mac app for Apple silicon or Intel. This preview uses a local browser tab for single-link MP4 and MP3 downloads, maximum video height and optional trim times. The features and instructions below describe the Windows edition.
+Linux and macOS share the Windows Rust media engine. The Electron desktop window includes Video, Transcripts, Compression and Slides, plus batch processing, history, file dialogs, themes, preview and frame capture. Choose x86_64 for Intel or AMD, aarch64 for 64-bit ARM Linux, or arm64 for Apple silicon. The preview checks for updates on request and installs them manually. The instructions below describe the Windows edition.
 
 ## Native Windows · v2.8.0
 
@@ -32,7 +32,7 @@ Use **Join the Discord** in the header to open the community invite. The appeara
 
 These features are planned, with no release dates yet.
 
-- [ ] Bring the remaining Windows features to macOS and Linux
+- [ ] Signed automatic update installation for Linux and macOS
 - [ ] Download media from X posts
 
 ## Using QuenduDock
