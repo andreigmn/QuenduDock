@@ -2,6 +2,10 @@
 
 QuenduDock runs on your PC. It does not require a QuenduDock account or include developer analytics. The app does not send your local videos, history or exported transcripts to the developer.
 
+## Linux and macOS desktop preview
+
+The desktop window communicates with the local Rust engine through pipes. It stores preferences, the selected folder and recent paths under the app’s user data directory. When saving a frame from a direct stream, a temporary loopback connection relays byte ranges to FFmpeg on the same device. The preview uses local helpers or the bundled Linux tools. Update checks contact GitHub when requested or if enabled at startup. Installation is manual. Windows setup and update details below apply to the Windows edition.
+
 ## Local files
 
 QuenduDock saves media and exports to your selected folder. It stores preferences, downloaded tools and up to 100 recent media paths on this PC. Use Clear history to remove recent paths. Clearing history leaves your files in place. Delete saved files and channel reports separately in Explorer. Channel exports store progress in .quendudock-jobs inside the channel folder. Preview and processing can create temporary copies. Saving a frame requests media ranges or segments and can keep the stream URL and headers in memory for up to five minutes. Compression runs locally once the tools are available.

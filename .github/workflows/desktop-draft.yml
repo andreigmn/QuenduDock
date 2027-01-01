@@ -1,0 +1,45 @@
+name: Prepare desktop release draft
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: Successful Desktop preview run ID
+        required: true
+      version:
+        description: Desktop version such as 0.2.0
+        required: true
+permissions:
+  actions: read
+  contents: write
+jobs:
+  draft:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Validate source and stage all six packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ inputs.run }}
+          VERSION: ${{ inputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ $RUN =~ ^[0-9]+$ && $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          info=$(gh api "repos/$GH_REPO/actions/runs/$RUN")
+          jq -e --arg repo "$GH_REPO" '.conclusion=="success" and .head_repository.full_name==$repo and .path==".github/workflows/desktop.yml" and (.event=="push" or .event=="workflow_dispatch")' <<<"$info"
+          sha=$(jq -r '.head_sha' <<<"$info")
+          gh api "repos/$GH_REPO/compare/$sha...$GITHUB_SHA" --jq .status | grep -Ex 'ahead|identical'
+          gh api "repos/$GH_REPO/contents/desktop/package.json?ref=$sha" --jq .content | base64 -d | jq -e --arg v "$VERSION" '.version==$v'
+          gh run download "$RUN" --pattern 'desktop-*' --dir packages
+          mkdir stage
+          for name in QuenduDock-{x86_64,aarch64}.{flatpak,AppImage} QuenduDock-macOS-{arm64,x86_64}.zip; do
+            cp "packages/"*/"$name" "stage/$name"
+            test -s "stage/$name"
+            file "stage/$name"
+          done
+          cd stage
+          for zip in *.zip; do unzip -tq "$zip"; done
+          sha256sum QuenduDock-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          gh release create "desktop-v$VERSION" --target "$sha" --draft --prerelease --latest=false --title "QuenduDock for Linux and macOS · $VERSION" --notes "Tested build from $GITHUB_SERVER_URL/$GH_REPO/actions/runs/$RUN" QuenduDock-* SHA256SUMS.txt
