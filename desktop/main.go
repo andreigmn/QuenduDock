@@ -42,7 +42,7 @@ func (j Job) args(dir string) ([]string, error) {
 	if j.Start < 0 || j.Start > 86400 || j.End < 0 || j.End > 86400 || (j.End != 0 && j.End <= j.Start) {
 		return nil, fmt.Errorf("End must be after start. Leave it blank for the full length.")
 	}
-	a := []string{"--ignore-config", "--no-playlist", "--playlist-end", "1", "--no-overwrites", "--no-simulate", "--no-progress", "--print", "after_move:filepath", "-P", dir, "-o", "%(title).120B [%(id)s]"}
+	a := []string{"--ignore-config", "--no-playlist", "--playlist-end", "1", "--no-overwrites", "--no-simulate", "--no-progress", "--print", "after_move:filepath", "-P", dir}
 	q := ""
 	switch j.Quality {
 	case "Best":
@@ -60,7 +60,7 @@ func (j Job) args(dir string) ([]string, error) {
 		suffix = fmt.Sprintf(" (%d-%s)", j.Start, end)
 		a = append(a, "--download-sections", fmt.Sprintf("*%d-%s", j.Start, end))
 	}
-	a[12] += suffix + ".%(ext)s"
+	a = append(a, "-o", "%(title).120B [%(id)s]"+suffix+".%(ext)s")
 	switch j.Format {
 	case "MP4":
 		a = append(a, "-f", "bv[ext=mp4]"+q+"+ba[ext=m4a]/b[ext=mp4]"+q, "--merge-output-format", "mp4")
@@ -86,6 +86,13 @@ func main() {
 	dir := filepath.Join(home, "Downloads", "QuenduDock")
 	if p := os.Getenv("XDG_DOWNLOAD_DIR"); filepath.IsAbs(p) {
 		dir = filepath.Join(p, "QuenduDock")
+	}
+	if runtime.GOOS == "linux" {
+		if b, e := exec.Command("xdg-user-dir", "DOWNLOAD").Output(); e == nil {
+			if path := strings.TrimSpace(string(b)); filepath.IsAbs(path) && filepath.Clean(path) != home {
+				dir = filepath.Join(path, "QuenduDock")
+			}
+		}
 	}
 	var missing []string
 	for _, tool := range []string{"yt-dlp", "ffmpeg", "ffprobe", "deno"} {
@@ -213,4 +220,3 @@ func main() {
 	})}
 	panic(server.Serve(l))
 }
-

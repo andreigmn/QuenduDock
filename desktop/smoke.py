@@ -17,6 +17,13 @@ with subprocess.Popen(cmd, stdout=subprocess.PIPE, text=True) as p:
         s=post('status')
         print(s)
         if flat: assert not s['Missing']
+        if flat and os.path.exists('/usr/bin/google-chrome'):
+            import tempfile
+            with tempfile.TemporaryDirectory() as profile:
+                dom=subprocess.check_output(['google-chrome','--headless','--disable-gpu',
+                     '--user-data-dir='+profile,'--virtual-time-budget=2000',
+                     '--dump-dom',origin+'/#'+key],timeout=30)
+                assert b'Destination' in dom and b'Session closed' not in dom
         post('quit')
         assert p.wait(timeout=10)==0
     finally:

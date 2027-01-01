@@ -2,6 +2,12 @@
 
 # QuenduDock
 
+## Linux and macOS preview
+
+[Download the desktop preview](https://github.com/andreigmn/QuenduDock/releases/tag/desktop-v0.1.0) · [Setup and limitations](desktop/README.md)
+
+Choose a Linux Flatpak or tarball for x86_64 or aarch64, or a Mac app for Apple silicon or Intel. This preview uses a local browser tab for single-link MP4 and MP3 downloads, maximum video height and optional trim times. The features and instructions below describe the Windows edition.
+
 ## Native Windows · v2.8.0
 
 [Download the Windows x64 ZIP](https://github.com/andreigmn/QuenduDock/releases/latest/download/QuenduDock-Windows-x64.zip) and extract it to a writable folder. Run the included **QuenduDock.exe**. The Rust interface uses Win32, GDI+ and Windows Media Foundation. No embedded browser or WebView2 runtime is required. Media playback requires the Windows media components. Your history, helper tools and update settings carry over from earlier versions. Its appearance preference is stored in %LOCALAPPDATA%\QuenduDock\appearance.txt. It starts in System mode. This release checks for signed stable updates.
@@ -24,9 +30,9 @@ Use **Join the Discord** in the header to open the community invite. The appeara
 
 ## Roadmap
 
-QuenduDock is currently available for Windows. These features are planned, with no release dates yet.
+These features are planned, with no release dates yet.
 
-- [ ] macOS and Linux versions
+- [ ] Bring the remaining Windows features to macOS and Linux
 - [ ] Download media from X posts
 
 ## Using QuenduDock
