@@ -1491,8 +1491,9 @@ impl App {
             _ => (),
         }
         if let Some(dest) = std::env::var_os("QD_CAPTURE") {
-            ctx.input(|i| {
-                for e in &i.events {
+            let events = ctx.input(|i| i.events.clone());
+            {
+                for e in &events {
                     if let eg::Event::Screenshot { image, .. } = e {
                         let pixels = image
                             .pixels
@@ -1509,7 +1510,7 @@ impl App {
                         ctx.send_viewport_cmd(ViewportCommand::Close)
                     }
                 }
-            })
+            }
         }
     }
 }

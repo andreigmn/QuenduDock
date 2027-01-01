@@ -224,6 +224,13 @@ mod tests {
             assert_eq!(p.texture.as_ref().unwrap().size(), [W, H]);
             assert_eq!(p.position, ms);
         }
+        p.start(Path::new(&path), 500, 930, false).unwrap();
+        let limit = Instant::now() + Duration::from_secs(10);
+        while p.running() && Instant::now() < limit {
+            p.tick(&ctx).unwrap();
+            thread::sleep(Duration::from_millis(12));
+        }
+        assert!(!p.running() && p.position > 500 && p.position < 930);
         let mut child = decoder(Path::new(&path), 0, false).unwrap();
         let mut buf = [0; 8192];
         child.stdout.take().unwrap().read_exact(&mut buf).unwrap();
