@@ -1,45 +1,300 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>QuenduDock</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' file:; media-src file:; object-src 'none'; base-uri 'none'; form-action 'none'">
-<link rel="stylesheet" href="style.css"><script defer src="ui.js"></script></head>
-<body><main><header><div class="wrap"><div class="row top">
-<img width="37" src="icon.png" alt=""><h1>QuenduDock</h1>
-<button id="discord">Join the Discord</button><button id="batch">Batch</button><button id="history">History</button>
-<select aria-label="Appearance" id="theme"><option>System</option><option>Light</option><option>Dark</option></select><button title="Settings" id="settings"><i class="gear"></i></button></div>
-<nav><button><i class="video"></i>Video</button><button><i class="text"></i>Transcripts</button><button><i></i>Compression</button><button><i class="folder"></i>Slides</button></nav>
-</div></header>
-<div class="wrap content">
-<section id="links"><div class="row between"><label for="link" id="label">Video link</label><small id="hint">YouTube · Shorts · TikTok</small></div>
-<div class="row field"><i class="chain"></i><input id="link" placeholder="Paste a YouTube or TikTok link" autocomplete="off"><button id="clear" hidden>×</button><button class="soft" id="paste"><i class="paste"></i>Paste</button></div></section>
-<section class="grid" id="media">
-<div><div class="picture" id="screen">
-<img id="cover" src="lake.png" alt=""><button id="play" hidden>▶　Play preview</button>
-<video id="movie" controls controlslist="nofullscreen nodownload" hidden></video>
-<div id="tools" hidden><button id="frame">Save frame</button><button id="full">⛶</button></div>
-</div><h2 id="title">Your preview will appear here</h2><small id="note">Paste a link to see the video and available qualities.</small></div>
-<div><div class="pair"><label>Quality<select id="quality"><option>Best available</option></select></label><label>Export<select id="format"><option value="mp4">MP4</option><option value="silent">MP4 · No sound</option><option value="mp3">MP3 · Audio only</option></select></label>
-<label>Start<input id="start" value="0:00"></label><label>End<input id="end" value="0:00"></label></div>
-<div class="ranges"><input id="from" type="range" min="0" max="1" value="0" aria-label="Start trim"><input id="to" type="range" min="0" max="1" value="1" aria-label="End trim"></div>
-<div class="row between"><button id="reset">Reset trim</button><button id="selection" class="soft">▶　Play selection</button></div>
-<small id="trimNote">Drag the handles or enter times to trim a clip.</small></div></section>
-<section class="grid" id="captions" hidden><div class="card"><h2>Transcript preview</h2>
-<div class="row"><input id="search" placeholder="Search transcript"><button id="prev">Back</button><button id="next">Next</button></div>
-<pre id="body"></pre><small id="page"></small></div>
-<div class="stack"><button class="soft" id="previewText">Preview transcript</button><label>Export<select id="ext"><option value="txt">TXT</option><option value="pdf">PDF</option><option value="docx">Word</option><option value="md">Markdown</option></select></label>
-<label class="row"><input id="timed" type="checkbox" checked>Include timestamps</label><button class="soft" id="copy">Copy to clipboard</button>
-<small>Paste a video link to read captions or a YouTube channel to save multiple transcripts.</small></div></section>
-<section id="channel" class="grid" hidden><div class="card"><h2>Your channel</h2><pre id="saved">Saved transcripts will appear here as they finish.</pre></div><div class="stack"><label>Uploads<select id="limit"><option value="10">Latest 10</option><option value="25">Latest 25</option><option value="50">Latest 50</option><option value="100">Latest 100</option><option value="200">Latest 200</option><option value="custom">Custom</option><option value="all">Entire channel</option></select></label>
-<label id="customLabel" hidden>New transcripts<input type="number" min="1" id="custom" value="37"></label><small id="resume"></small><small>Videos without captions and existing files do not count toward your goal. Keep the bracketed IDs to resume.</small></div></section>
-<section class="grid" id="slides" hidden><div><img class="picture" src="lake.png" alt=""><h2>TikTok slideshows</h2></div><div class="stack"><h2>Download photos in order</h2><p>Paste a TikTok photo post or share link. All available slides are saved in one numbered ZIP archive without audio.</p></div></section>
-<section class="grid" id="compress" hidden><div><button id="pick" class="picture"><i></i>Choose a video</button><h2 id="filename">Local video</h2><small id="bytes"></small></div>
-<div class="stack"><label>Maximum size (MB)<input id="mb" type="number" min="1" max="2000" value="25"></label>
-<div class="row between" id="presets"><button>8</button><button>10</button><button>25</button><button>50</button><button>100</button><button>500</button></div>
-<input type="range" id="size" min="1" max="2000" value="25" aria-label="Maximum megabytes">
-<label>Compression mode<select id="mode"><option value="eco">Eco</option><option value="balanced" selected>Balanced</option><option value="performance">Performance</option></select></label><small id="estimate"></small><small>MP4 · Processed locally · Original kept</small></div></section>
-<footer><div class="row"><div class="grow"><b>Save to</b><div class="row"><i class="folder"></i><span id="dir"></span><button id="change">Change</button><button title="Open folder" id="open"><i class="open"></i></button></div></div><button class="primary" id="go">Check link</button></div>
-<progress id="progress" max="100" hidden></progress><div id="status" role="status">Ready</div></footer>
-</div></main>
-<aside id="side" hidden><div class="row between"><h2>History</h2><button id="closeHistory">×</button></div><div id="list"></div><button id="clearHistory">Clear history</button></aside>
-<dialog id="batchBox"><form method="dialog"><div class="row between"><h2>Batch</h2><button>×</button></div></form><label>Paste up to 100 links, one per line<textarea id="lines" rows="9"></textarea></label><div class="row between"><select id="batchFormat" aria-label="Batch format"></select><button id="runBatch" class="primary">Start batch</button></div></dialog>
-<dialog id="prefs"><form method="dialog"><div class="row between"><h2>Settings · Desktop 0.2.0</h2><button>×</button></div></form><p id="deps"></p><label class="row"><input type="checkbox" id="auto">Check for updates on startup</label><div class="row"><button id="check" class="soft">Check for updates</button><button id="releases">GitHub releases ↗</button></div><p id="updates">Install updates from GitHub Releases.</p><small>Preview downloads a temporary copy. Trimming downloads the full video first. Only save media you have permission to use.</small></dialog>
-</body></html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>QuenduDock</title>
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' file:; media-src file:; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="ui.js"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div class="wrap">
+          <div class="row top">
+            <img width="37" src="icon.png" alt="" />
+            <h1>QuenduDock</h1>
+            <button id="discord">Join the Discord</button
+            ><button id="batch">Batch</button
+            ><button id="history">History</button>
+            <select aria-label="Appearance" id="theme">
+              <option>System</option>
+              <option>Light</option>
+              <option>Dark</option></select
+            ><button title="Settings" id="settings">
+              <i class="gear"></i>
+            </button>
+          </div>
+          <nav>
+            <button><i class="video"></i>Video</button
+            ><button><i class="text"></i>Transcripts</button
+            ><button><i></i>Compression</button
+            ><button><i class="folder"></i>Slides</button>
+          </nav>
+        </div>
+      </header>
+      <div class="wrap content">
+        <section id="links">
+          <div class="row between">
+            <label for="link" id="label">Video link</label
+            ><small id="hint">YouTube · Shorts · TikTok</small>
+          </div>
+          <div class="row field">
+            <i class="chain"></i
+            ><input
+              id="link"
+              placeholder="Paste a YouTube or TikTok link"
+              autocomplete="off"
+            /><button id="clear" hidden>×</button
+            ><button class="soft" id="paste"><i class="paste"></i>Paste</button>
+          </div>
+        </section>
+        <section class="grid" id="media">
+          <div>
+            <div class="picture" id="screen">
+              <img id="cover" src="lake.png" alt="" /><button id="play" hidden>
+                ▶　Play preview
+              </button>
+              <video
+                id="movie"
+                controls
+                controlslist="nofullscreen nodownload"
+                hidden
+              ></video>
+              <div id="tools" hidden>
+                <button id="frame">Save frame</button
+                ><button id="full">⛶</button>
+              </div>
+            </div>
+            <h2 id="title">Your preview will appear here</h2>
+            <small id="note"
+              >Paste a link to see the video and available qualities.</small
+            >
+          </div>
+          <div>
+            <div class="pair">
+              <label
+                >Quality<select id="quality">
+                  <option>Best available</option>
+                </select></label
+              ><label
+                >Export<select id="format">
+                  <option value="mp4">MP4</option>
+                  <option value="silent">MP4 · No sound</option>
+                  <option value="mp3">MP3 · Audio only</option>
+                </select></label
+              >
+              <label>Start<input id="start" value="0:00" /></label
+              ><label>End<input id="end" value="0:00" /></label>
+            </div>
+            <div class="ranges">
+              <input
+                id="from"
+                type="range"
+                min="0"
+                max="1"
+                value="0"
+                aria-label="Start trim"
+              /><input
+                id="to"
+                type="range"
+                min="0"
+                max="1"
+                value="1"
+                aria-label="End trim"
+              />
+            </div>
+            <div class="row between">
+              <button id="reset">Reset trim</button
+              ><button id="selection" class="soft">▶　Play selection</button>
+            </div>
+            <small id="trimNote"
+              >Drag the handles or enter times to trim a clip.</small
+            >
+          </div>
+        </section>
+        <section class="grid" id="captions" hidden>
+          <div class="card">
+            <h2>Transcript preview</h2>
+            <div class="row">
+              <input id="search" placeholder="Search transcript" /><button
+                id="prev"
+              >
+                Back</button
+              ><button id="next">Next</button>
+            </div>
+            <pre id="body"></pre>
+            <small id="page"></small>
+          </div>
+          <div class="stack">
+            <button class="soft" id="previewText">Preview transcript</button
+            ><label
+              >Export<select id="ext">
+                <option value="txt">TXT</option>
+                <option value="pdf">PDF</option>
+                <option value="docx">Word</option>
+                <option value="md">Markdown</option>
+              </select></label
+            >
+            <label class="row"
+              ><input id="timed" type="checkbox" checked />Include
+              timestamps</label
+            ><button class="soft" id="copy">Copy to clipboard</button>
+            <small
+              >Paste a video link to read captions or a YouTube channel to save
+              multiple transcripts.</small
+            >
+          </div>
+        </section>
+        <section id="channel" class="grid" hidden>
+          <div class="card">
+            <h2>Your channel</h2>
+            <pre id="saved">
+Saved transcripts will appear here as they finish.</pre>
+          </div>
+          <div class="stack">
+            <label
+              >Uploads<select id="limit">
+                <option value="10">Latest 10</option>
+                <option value="25">Latest 25</option>
+                <option value="50">Latest 50</option>
+                <option value="100">Latest 100</option>
+                <option value="200">Latest 200</option>
+                <option value="custom">Custom</option>
+                <option value="all">Entire channel</option>
+              </select></label
+            >
+            <label id="customLabel" hidden
+              >New transcripts<input
+                type="number"
+                min="1"
+                id="custom"
+                value="37" /></label
+            ><small id="resume"></small
+            ><small
+              >Videos without captions and existing files do not count toward
+              your goal. Keep the bracketed IDs to resume.</small
+            >
+          </div>
+        </section>
+        <section class="grid" id="slides" hidden>
+          <div>
+            <img class="picture" src="lake.png" alt="" />
+            <h2>TikTok slideshows</h2>
+          </div>
+          <div class="stack">
+            <h2>Download photos in order</h2>
+            <p>
+              Paste a TikTok photo post or share link. All available slides are
+              saved in one numbered ZIP archive without audio.
+            </p>
+          </div>
+        </section>
+        <section class="grid" id="compress" hidden>
+          <div>
+            <button id="pick" class="picture"><i></i>Choose a video</button>
+            <h2 id="filename">Local video</h2>
+            <small id="bytes"></small>
+          </div>
+          <div class="stack">
+            <label
+              >Maximum size (MB)<input
+                id="mb"
+                type="number"
+                min="1"
+                max="2000"
+                value="25"
+            /></label>
+            <div class="row between" id="presets">
+              <button>8</button><button>10</button><button>25</button
+              ><button>50</button><button>100</button><button>500</button>
+            </div>
+            <input
+              type="range"
+              id="size"
+              min="1"
+              max="2000"
+              value="25"
+              aria-label="Maximum megabytes"
+            />
+            <label
+              >Compression mode<select id="mode">
+                <option value="eco">Eco</option>
+                <option value="balanced" selected>Balanced</option>
+                <option value="performance">Performance</option>
+              </select></label
+            ><small id="estimate"></small
+            ><small>MP4 · Processed locally · Original kept</small>
+          </div>
+        </section>
+        <footer>
+          <div class="row">
+            <div class="grow">
+              <b>Save to</b>
+              <div class="row">
+                <i class="folder"></i><span id="dir"></span
+                ><button id="change">Change</button
+                ><button title="Open folder" id="open">
+                  <i class="open"></i>
+                </button>
+              </div>
+            </div>
+            <button class="primary" id="go">Check link</button>
+          </div>
+          <progress id="progress" max="100" hidden></progress>
+          <div id="status" role="status">Ready</div>
+        </footer>
+      </div>
+    </main>
+    <aside id="side" hidden>
+      <div class="row between">
+        <h2>History</h2>
+        <button id="closeHistory">×</button>
+      </div>
+      <div id="list"></div>
+      <button id="clearHistory">Clear history</button>
+    </aside>
+    <dialog id="batchBox">
+      <form method="dialog">
+        <div class="row between">
+          <h2>Batch</h2>
+          <button>×</button>
+        </div>
+      </form>
+      <label
+        >Paste up to 100 links, one per line<textarea
+          id="lines"
+          rows="9"
+        ></textarea>
+      </label>
+      <div class="row between">
+        <select id="batchFormat" aria-label="Batch format"></select
+        ><button id="runBatch" class="primary">Start batch</button>
+      </div>
+    </dialog>
+    <dialog id="prefs">
+      <form method="dialog">
+        <div class="row between">
+          <h2>Settings · Desktop 0.2.0</h2>
+          <button>×</button>
+        </div>
+      </form>
+      <p id="deps"></p>
+      <label class="row"
+        ><input type="checkbox" id="auto" />Check for updates on startup</label
+      >
+      <div class="row">
+        <button id="check" class="soft">Check for updates</button
+        ><button id="releases">GitHub releases ↗</button>
+      </div>
+      <p id="updates">Install updates from GitHub Releases.</p>
+      <small
+        >Preview downloads a temporary copy. Trimming downloads the full video
+        first. Only save media you have permission to use.</small
+      >
+    </dialog>
+  </body>
+</html>

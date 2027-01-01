@@ -69,7 +69,7 @@ install -m755 ../target/release/quendudock "$resources/tools/engine"
 if [[ $platform == darwin ]]; then
   codesign --force --deep --sign - QuenduDock.app
   codesign --verify --deep --strict QuenduDock.app
-  QD_TEST=1 QuenduDock.app/Contents/MacOS/Electron
+  QD_TEST=1 python3 -c 'import subprocess;subprocess.run(["QuenduDock.app/Contents/MacOS/Electron"],timeout=60,check=True)'
   mkdir release-mac
   mv QuenduDock.app release-mac/
   cp README.md release-mac/
@@ -82,8 +82,8 @@ else
   image="$dest/QuenduDock-$arch.AppImage"
   ARCH="$arch" ./appimagetool --appimage-extract-and-run --runtime-file runtime AppDir "$image"
   chmod +x "$image"
-  # Exercise the extracted app in CI even when FUSE is absent.
-  QD_TEST=1 timeout 60s dbus-run-session -- xvfb-run -a "$image" --appimage-extract-and-run --disable-gpu
+  # GitHub Ubuntu restricts user namespaces. Only this offline test invocation on a disposable runner uses the flag.
+  QD_TEST=1 timeout 60s dbus-run-session -- xvfb-run -a "$image" --appimage-extract-and-run --disable-gpu --no-sandbox
   flatpak-builder --disable-rofiles-fuse --user --repo=repo build flatpak.yml
   flatpak build-bundle --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo repo "$dest/QuenduDock-$arch.flatpak" "$id"
   flatpak install --user --noninteractive "$dest/QuenduDock-$arch.flatpak"
