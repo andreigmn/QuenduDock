@@ -34,7 +34,14 @@ else
   cp stage/GO-LICENSE .
   zip -qr "$dest/QuenduDock-macOS-$arch.zip" QuenduDock.app README.md ../LICENSE GO-LICENSE -x ../LICENSE
   zip -qj "$dest/QuenduDock-macOS-$arch.zip" ../LICENSE
-  command -v ffmpeg || brew install ffmpeg
+  if [[ $arch == x86_64 ]]; then
+    npm install --prefix "$PWD/test-tools" --ignore-scripts --no-audit --no-fund @ffmpeg-installer/darwin-x64@4.1.0 @ffprobe-installer/darwin-x64@5.1.0
+    for tool in ffmpeg ffprobe; do
+      install -m755 "test-tools/node_modules/@$tool-installer/darwin-x64/$tool" stage/
+    done
+  else
+    command -v ffmpeg || brew install ffmpeg
+  fi
   curl -fsSL https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp -o stage/yt-dlp
   echo '64dc23fcd1838b1c085d20b4e60c63add7d8847f93348f58f28dc91ddf9a07cf  stage/yt-dlp' | shasum -a 256 -c -
   chmod +x stage/yt-dlp

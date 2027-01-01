@@ -23,7 +23,7 @@ with subprocess.Popen(cmd, stdout=subprocess.PIPE, text=True) as p:
                 dom=subprocess.check_output(['google-chrome','--headless','--disable-gpu',
                      '--user-data-dir='+profile,'--virtual-time-budget=2000',
                      '--dump-dom',origin+'/#'+key],timeout=30)
-                assert b'Destination' in dom and b'Session closed' not in dom
+                assert b'>Destination' in dom and b'>Ready</output>' in dom, dom.split(b'<script>')[0]
         post('quit')
         assert p.wait(timeout=10)==0
     finally:
