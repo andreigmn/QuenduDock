@@ -2,9 +2,9 @@
 
 # QuenduDock
 
-## Native Windows preview · v2.7.0-beta.2
+## Native Windows · v2.7.0
 
-Run the included **QuenduDock.exe**. The Rust interface uses Win32, GDI+ and Windows Media Foundation. No embedded browser or WebView2 runtime is required. Media playback requires the Windows media components. The preview shares history, helper tools and update settings with the released app. Its appearance preference is stored in %LOCALAPPDATA%\QuenduDock\appearance.txt. It starts in System mode. This preview checks for newer signed beta and stable updates. Stable builds stay on the stable channel.
+Run the included **QuenduDock.exe**. The Rust interface uses Win32, GDI+ and Windows Media Foundation. No embedded browser or WebView2 runtime is required. Media playback requires the Windows media components. Your history, helper tools and update settings carry over from earlier versions. Its appearance preference is stored in %LOCALAPPDATA%\QuenduDock\appearance.txt. It starts in System mode. This release checks for signed stable updates.
 
 Save YouTube videos, Shorts and public TikTok videos as MP4, silent MP4 or MP3 files. Choose a resolution, set optional trim times, and save the result on your PC.
 
@@ -14,7 +14,7 @@ Save YouTube videos, Shorts and public TikTok videos as MP4, silent MP4 or MP3 f
 
 Choose **Compression** and select a video from this PC. Enter a maximum of 1–2,000 MB (decimal), use a preset or drag the slider. Choose the output folder and press **Compress MP4**. Select **Eco** to reduce CPU and memory use, **Balanced** (default) for everyday use or **Performance** to prioritize speed. QuenduDock uses single-pass H.264 with size checks and retries and keeps the first audio track as AAC when present. It may reduce resolution to meet the limit. The original stays untouched. Already-small files are skipped. FFmpeg may need to download on first use.
 
-The appearance menu in the top right follows Windows by default. Choose **Light** or **Dark** for a remembered override, or **System** to follow Windows again.
+Use **Join the Discord** in the header to open the community invite. The appearance menu in the top right follows Windows by default. Choose **Light** or **Dark** for a remembered override, or **System** to follow Windows again.
 
 [Join our Discord server](https://discord.gg/jqWfQ6aTCs)
 
