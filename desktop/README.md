@@ -1,10 +1,16 @@
-# QuenduDock desktop 0.3.0
+# QuenduDock desktop 0.4.0
 
 The interface and media engine run in one native Rust application. The window uses egui, the Windows artwork and the shared Rust export code. FFmpeg decodes previews and Rodio plays the audio.
 
+## First use
+
+On macOS and AppImage, start a task and approve the prompt for missing media tools. QuenduDock downloads standalone [yt-dlp](https://github.com/yt-dlp/yt-dlp/releases/tag/2026.12.12), [FFmpeg and ffprobe](https://github.com/eugeneware/ffmpeg-static/releases/tag/b6.1.1) and, on Mac, [Deno](https://github.com/denoland/deno/releases/tag/v2.9.10) as needed. It verifies SHA-256 before running each download. Compression only needs the FFmpeg pair. No Homebrew, separate Python installation or administrator account is required.
+
+The tools stay under ~/Library/Application Support/QuenduDock/tools on Mac or $XDG_CONFIG_HOME/QuenduDock/tools (normally ~/.config/QuenduDock/tools) on Linux. For a fresh download, close the app, remove the corresponding tools folder and retry the task. Existing tools on PATH can also be used. App updates remain manual.
+
 ## Linux
 
-Choose x86_64 for Intel or AMD, aarch64 for 64-bit ARM. Both Linux packages include yt-dlp and Deno. Save files you have permission to use.
+Choose x86_64 for Intel or AMD, aarch64 for 64-bit ARM. Both Linux packages include Deno. Flatpak also includes yt-dlp. Save files you have permission to use.
 
 **Flatpak** is the easiest setup if you already use Flatpak. Set up Flathub for the Freedesktop runtime. From the directory containing the downloaded bundle, run
 
@@ -13,7 +19,7 @@ Choose x86_64 for Intel or AMD, aarch64 for 64-bit ARM. Both Linux packages incl
 
 For an existing manual installation, add --reinstall to the install command. The bundle is hosted on GitHub. It uses the runtime's Python, FFmpeg and curl. Give the app access to other files or folders with the system picker. Portal support varies by desktop. Downloads is the default.
 
-**AppImage** needs a modern Linux desktop with FUSE, OpenGL, ALSA, xdg-utils, an XDG file chooser portal, Python 3.10+, curl, FFmpeg and ffprobe with H.264, AAC and MP3 support. Mark the downloaded file executable in Properties or run
+**AppImage** needs a modern Linux desktop with FUSE, OpenGL, ALSA, xdg-utils, an XDG file chooser portal, OpenSSL 3 and system CA certificates. Mark the downloaded file executable in Properties or run
 
     chmod +x QuenduDock-$(uname -m).AppImage
     ./QuenduDock-$(uname -m).AppImage
@@ -22,9 +28,7 @@ If FUSE is unavailable, use Flatpak or start the AppImage with --appimage-extrac
 
 ## macOS
 
-Use arm64 for Apple silicon or x86_64 for Intel. Install the helpers using Homebrew.
-
-    brew install yt-dlp ffmpeg deno
+Use arm64 for Apple silicon or x86_64 for Intel.
 
 Unzip, move QuenduDock.app into Applications and open it. This preview is ad hoc signed and has no Apple notarization. Gatekeeper may block it. Verify the archive against the published SHA-256 before deciding whether to approve the app in System Settings → Privacy & Security.
 

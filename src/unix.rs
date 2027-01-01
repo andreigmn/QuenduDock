@@ -1,3 +1,4 @@
+mod helpers;
 static UI_EVENTS: std::sync::OnceLock<std::sync::mpsc::Sender<Value>> = std::sync::OnceLock::new();
 fn notify(e: Event) {
     if let Some(tx) = UI_EVENTS.get() {
@@ -28,13 +29,13 @@ fn which(name: &str) -> Option<PathBuf> {
     std::env::split_paths(&std::env::var_os("PATH")?)
         .filter(|d| d.is_absolute())
         .map(|d| d.join(name))
-        .find(|p| p.is_file())
+        .find(|p| helpers::executable(p))
 }
 impl Tools {
     fn locate(_video: bool, _local_only: bool) -> R<Self> {
         Ok(Self {
             yt: which("yt-dlp").unwrap_or("yt-dlp".into()),
-            ff: which("ffmpeg").unwrap_or("ffmpeg".into()),
+            ff: helpers::pair().unwrap_or("ffmpeg".into()),
             node: which("deno").unwrap_or("deno".into()),
         })
     }
@@ -58,6 +59,25 @@ impl Tools {
         c
     }
 }
+fn desktop_request(mut v: Value) -> R<Value> {
+    let op = v["op"].as_str().unwrap_or("");
+    let cached = op == "transcript" && v["raw"].as_str().is_some_and(|s| !s.is_empty());
+    if !cached && !matches!(op, "init" | "clearHistory") {
+        let names = helpers::missing(op);
+        if !names.is_empty() {
+            if v["approved"] != json!(names) {
+                v["approved"] = json!(names);
+                return Ok(json!({"confirmTools":v}));
+            }
+            let data = PathBuf::from(std::env::var_os("QD_DATA").ok_or("Missing app data directory.")?);
+            let result = helpers::setup(&helpers::directory(&data), &names);
+            notify(json!({"missing":helpers::missing("init")}));
+            result?;
+            notify(json!({"position":"Tools ready. Continuing…"}));
+        }
+    }
+    run_request(v)
+}
 fn run_request(v: Value) -> R<Value> {
     let base = PathBuf::from(v["dir"].as_str().ok_or("Select a folder.")?);
     if !base.is_absolute() {
@@ -69,10 +89,7 @@ fn run_request(v: Value) -> R<Value> {
             if op == "clearHistory" && history_file().exists() {
                 fs::remove_file(history_file()).map_err(|e| e.to_string())?;
             }
-            let missing: Vec<_> = ["ffmpeg", "ffprobe", "yt-dlp", "deno", "curl"]
-                .into_iter()
-                .filter(|n| which(n).is_none())
-                .collect();
+            let missing = helpers::missing(op);
             Ok(json!({"history":history(),"missing":missing}))
         }
         "jobs" => {
@@ -112,14 +129,13 @@ fn main() {
         std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
             .filter(|p| p.is_absolute()),
     );
-    if let Ok(p) = std::env::join_paths(paths) {
-        std::env::set_var("PATH", p)
-    }
+
     let mut data = if cfg!(target_os = "macos") {
         home.join("Library/Application Support/QuenduDock")
     } else {
         std::env::var_os("XDG_CONFIG_HOME")
             .map(PathBuf::from)
+            .filter(|p| p.is_absolute())
             .unwrap_or_else(|| home.join(".config"))
             .join("QuenduDock")
     };
@@ -138,11 +154,13 @@ fn main() {
         data = temp().join("settings");
         dest = temp();
     }
+    paths.insert(0, helpers::directory(&data));
+    std::env::set_var("PATH", std::env::join_paths(paths).expect("Invalid helper directory"));
     std::env::set_var("QD_DATA", &data);
     let (send, receive) = std::sync::mpsc::channel();
     UI_EVENTS.set(send.clone()).unwrap();
     let engine = quendu_ui::Engine {
-        task: run_request,
+        task: desktop_request,
         cancel: |b| CANCEL.store(b, SeqCst),
         time,
         channel: transcripts::channel,

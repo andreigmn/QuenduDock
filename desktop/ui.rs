@@ -152,6 +152,7 @@ struct App {
     api: Engine,
     s: State,
     art: Art,
+    pending_tools: Option<Value>,
     worker: Option<thread::JoinHandle<()>>,
 }
 impl Drop for App {
@@ -197,6 +198,7 @@ impl App {
             api,
             s,
             art,
+            pending_tools: None,
             worker: None,
         };
         a.s.player.volume = 1.;
@@ -279,6 +281,9 @@ impl App {
         request["op"] = json!(op);
         request["dir"] = json!(s.dir);
         request["link"] = json!(s.links[s.tab].trim());
+        self.dispatch(request);
+    }
+    fn dispatch(&mut self, request: Value) {
         (self.api.cancel)(false);
         let task = self.api.task;
         let send = self.api.send.clone();
@@ -312,7 +317,7 @@ impl App {
             s.status = if s.missing.is_empty() {
                 "Ready".into()
             } else {
-                format!("Missing tools · {}. See Settings.", s.missing)
+                format!("Ready · {} will download on first use.", s.missing)
             }
         }
         if let Some(n) = e["seconds"].as_f64() {
@@ -347,6 +352,11 @@ impl App {
             }
         }
         if e["done"] != true {
+            return;
+        }
+        if let Some(request) = e.get("confirmTools") {
+            self.pending_tools = Some(request.clone());
+            s.status = "Waiting for download approval…".into();
             return;
         }
         let op = std::mem::take(&mut s.busy);

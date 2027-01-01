@@ -4,7 +4,7 @@ QuenduDock runs on your PC. It does not require a QuenduDock account or include 
 
 ## Linux and macOS desktop preview
 
-The desktop window and Rust media engine run in one process. FFmpeg sends preview pixels and audio samples through local pipes. It stores preferences, the selected folder and recent paths under the app’s user data directory. When saving a frame from a direct stream, a temporary loopback connection relays byte ranges to FFmpeg on the same device. The preview uses local helpers or the bundled Linux tools. Update checks contact GitHub when requested or if enabled at startup. Installation is manual. Windows setup and update details below apply to the Windows edition.
+The desktop window and Rust media engine run in one process. FFmpeg sends preview pixels and audio samples through local pipes. It stores preferences, the selected folder and recent paths under the app’s user data directory. When saving a frame from a direct stream, a temporary loopback connection relays byte ranges to FFmpeg on the same device. The preview uses local or bundled tools. With your approval, the AppImage and Mac app download missing media tools from GitHub Releases and store them under QuenduDock’s user data directory. Update checks contact GitHub when requested or if enabled at startup. App updates are installed manually. Windows setup and update details below apply to the Windows edition.
 
 ## Local files
 

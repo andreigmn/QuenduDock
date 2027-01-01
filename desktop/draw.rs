@@ -1287,9 +1287,8 @@ impl App {
         _=>{
             ui.heading(format!("QuenduDock · {}",VERSION));
             if !self.s.missing.is_empty(){
-                ui.label(format!("Missing tools · {}",self.s.missing));
-                ui.label(if cfg!(target_os="macos"){"Install with Homebrew and reopen the app."}else{"Install the missing tools or use the Flatpak."});
-                if cfg!(target_os="macos"){ui.code("brew install yt-dlp ffmpeg deno");}
+                ui.label(format!("Download on first use · {}",self.s.missing));
+                ui.label("QuenduDock asks before downloading and verifying media tools.");
             }
             ui.separator();
             if ui.checkbox(&mut self.s.auto,"Check GitHub for updates at launch").changed(){self.persist()}
@@ -1445,6 +1444,29 @@ impl eframe::App for App {
             .frame(Frame::NONE.fill(p.bg))
             .show(ctx, |ui| self.draw(ui, p));
         self.dialogs(ctx);
+        if let Some(request) = &self.pending_tools {
+            let names = request["approved"].as_array().unwrap().iter()
+                .filter_map(Value::as_str).collect::<Vec<_>>().join(", ");
+            let mut answer = None;
+            eg::Modal::new(Id::new("download-tools")).show(ctx, |ui| {
+                ui.set_max_width(360.);
+                ui.heading("Download media tools?");
+                ui.label(format!("This task needs {names}. QuenduDock will download them from GitHub, verify them and run them from your user folder."));
+                ui.horizontal(|ui| {
+                    if ui.button("Download and continue").clicked() { answer = Some(true); }
+                    if ui.button("Cancel").clicked() { answer = Some(false); }
+                });
+            });
+            if let Some(approved) = answer {
+                let request = self.pending_tools.take().unwrap();
+                if approved {
+                    self.dispatch(request);
+                } else {
+                    self.s.busy.clear();
+                    self.s.status = "Tool download cancelled.".into();
+                }
+            }
+        }
         if std::env::var_os("QD_SMOKE").is_some() {
             self.smoke(ctx)
         }

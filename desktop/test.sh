@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+cargo test --release --locked helpers::tests::helper_install -- --ignored --nocapture
 mkdir -p test-tools
 if [[ $(uname) == Darwin ]]; then
   if [[ $(uname -m) == x86_64 ]]; then

@@ -35,7 +35,21 @@ if [[ $(uname) == Darwin ]]; then
 else
   ldd "$exe"
   mkdir -p AppDir/usr/bin AppDir/usr/share/doc/quendudock
-  install -m755 "$exe" ../test-tools/yt-dlp AppDir/usr/bin/
+  install -m755 "$exe" AppDir/usr/bin/
+  # Bootstrap on desktops without curl. Use the host OpenSSL 3 and CA store.
+  fetch https://curl.se/download/curl-8.24.0.tar.xz curl.tar.xz fc2186817a3966cc99567da5d7284bcd5ed0538d654a634f666ebeeeebe4b174
+  tar -xf curl.tar.xz
+  (
+    cd curl-8.24.0
+    ./configure --disable-shared --enable-static --with-openssl --disable-docs \
+      --disable-ldap --disable-ldaps --without-libpsl --without-libidn2 \
+      --without-nghttp2 --without-zstd --without-brotli --without-libssh2 \
+      --without-librtmp --without-zlib --with-ca-fallback --without-ca-bundle --without-ca-path
+    make -j4 -s
+  )
+  install -m755 curl-8.24.0/src/curl AppDir/usr/bin/
+  cp curl-8.24.0/COPYING AppDir/usr/share/doc/quendudock/curl-COPYING
+  AppDir/usr/bin/curl -q -fsSL https://github.com/ -o /dev/null
   cp ../LICENSE ../Third-party.txt Rust-notices.txt README.md OFL.txt *-LICENSE AppDir/usr/share/doc/quendudock/
   mkdir -p AppDir/usr/lib
   for pkg in libxkbcommon-x11-0 libxcb-xkb1; do
@@ -64,6 +78,9 @@ else
   ARCH="$arch" ./appimagetool --appimage-extract-and-run --runtime-file runtime AppDir "$image"
   chmod +x "$image"
   QD_SMOKE=1 QD_CAPTURE="$screen" timeout 60s dbus-run-session -- xvfb-run -a "$image" --appimage-extract-and-run
+  # Flatpak provides curl and Python in its runtime.
+  rm AppDir/usr/bin/curl
+  install -m755 ../test-tools/yt-dlp AppDir/usr/bin/
   flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
   flatpak install --noninteractive --user flathub org.freedesktop.Platform//25.08 org.freedesktop.Sdk//25.08
   flatpak-builder --disable-rofiles-fuse --user --repo=repo build flatpak.yml
