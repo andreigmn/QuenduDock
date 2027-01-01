@@ -42,11 +42,53 @@ dl{margin:0}dt,dd{margin:0;padding:12px 0;border-bottom:1px solid #e0e8f6}dd{fon
 @media(max-height:630px){header{padding-block:8px}main{padding-top:14px}.sheet{margin:15px 0}#footer{padding-top:10px}#times{margin:10px 0 4px}#hint{margin-top:3px}}
 @media(max-width:720px){.sheet{grid-template-columns:1fr}#footer{align-items:stretch;flex-direction:column}.path{flex-wrap:wrap}#dir{max-width:49vw}header{flex-wrap:wrap}nav{order:3;width:100%}nav button{flex:1;padding-inline:5px}#frame{height:36vh}.muted{font-size:12px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+@media(max-width:1090px){header{flex-wrap:wrap}nav{order:3;width:100%;justify-content:center}}
+@media(max-width:540px){nav button{padding:9px 5px;font-size:12px}nav svg.ico{display:none}#tools{margin-left:auto}}
+#theme{width:auto;margin:0;height:34px;padding:4px 7px;font-size:13px;font-weight:600}
+#compressor{margin:28px 0;align-items:stretch}
+#choose{flex-direction:column;white-space:normal;overflow-wrap:anywhere;border:2px dashed var(--line);border-radius:16px;background:var(--soft);padding:30px 16px;min-height:230px;color:inherit}
+#choose:hover{border-color:var(--blue)}#choose svg{width:42px;height:42px;color:var(--blue)}
+#choose strong{max-width:100%;font-size:17px}#choose small{font-weight:400}
+#target{padding:16px 0}#mb{width:105px;font-size:18px;text-align:right;font-weight:650}
+#slider{padding:0;height:26px;accent-color:var(--blue);cursor:pointer}
+#presets{display:flex;gap:6px;flex-wrap:wrap;margin:15px 0}#presets button{padding:7px 10px;font-size:13px}
+#presets [aria-pressed=true]{background:var(--blue);color:white}
+:focus-visible{outline:2px solid #6395ff;outline-offset:3px}
+html.dark{color-scheme:dark}
+.dark body{background:#0e1625;color:#edf3ff;--muted:#b9c9e2;--line:#455b7b;--blue:#285ddb;--soft:#1a2c46}
+.dark header,.dark dialog,.dark input,.dark select,.dark textarea,.dark .input,.dark #preview{background:#182437;color:#edf3ff;border-color:var(--line)}
+.dark nav,.dark #files,.dark .soft{background:#243653;color:#c4daff}
+.dark .brand,.dark .text,.dark .stats strong,.dark #gear,.dark #choose svg,.dark #files svg,.dark .path svg{color:#9fc4ff}
+.dark nav button,.dark .input input{color:#e2ebff}
+.dark nav [aria-pressed=true],.dark button:hover,.dark #choose:hover{background:#344f7b;color:white}
+.dark .primary:hover{background:#214fc0}
+.dark #footer,.dark dt,.dark dd{border-color:var(--line)}
+.dark #status.error{color:#ffada5}.dark #status.success{color:#74e6bd}
+.dark #cancel{color:#ffd2c9;background:#602f34}
+.dark ::placeholder{color:#a6bad7}
+.dark #rail:before{background:#506686}.dark #segment{background:#8bb5ff}
+.dark #choose:hover{color:white}.dark #slider,.dark #updates{accent-color:#91baff}
+#upgrade{width:min(390px,92vw);text-align:center;padding:30px;border:1px solid var(--line);border-radius:24px;margin:auto}
+#upgrade::backdrop{background:rgba(7,18,42,.49);backdrop-filter:blur(8px)}
+#upgrade h2{font-size:23px;letter-spacing:-.6px;margin:17px 0 8px}
+#upgrade p{margin:0 auto 22px;max-width:295px}
+#upgrade button{width:100%}#later{margin-top:8px;min-height:38px}
+#party{display:inline-grid;place-items:center;width:68px;height:68px;background:var(--soft);border-radius:22px;font-size:34px}
+#showUpdate{margin:10px 0;width:100%}
 </style>
 <header><div class="brand"><img src="/badge" alt="">QuenduDock</div>
-<nav><button id="vid" aria-pressed="true" data-i="video">Video</button><button id="txt" aria-pressed="false" data-i="doc">Channel transcripts</button></nav>
-<div class="row" id="tools"><button class="text" id="batch">Batch</button><button class="text" id="recent">History</button><button id="gear" title="Settings" aria-label="Settings" data-i="gear"></button></div></header>
+<nav><button id="vid" aria-pressed="true" data-i="video">Video</button><button id="txt" aria-pressed="false" data-i="doc">Channel transcripts</button><button id="zipTab" aria-pressed="false" data-i="compress">Compression</button></nav>
+<div class="row" id="tools"><button class="text" id="batch">Batch</button><button class="text" id="recent">History</button><select id="theme" aria-label="Appearance" title="Appearance"><option value="auto">System</option><option value="light">Light</option><option value="dark">Dark</option></select><button id="gear" title="Settings" aria-label="Settings" data-i="gear"></button></div></header>
 <main>
+<section id="compressor" class="sheet" hidden>
+<button id="choose" data-i="video"><strong id="filename">Choose a video</strong><small id="fileinfo">Browse files on this PC</small><span class="text" id="replaceFile" hidden>Change video</span></button>
+<fieldset id="target"><div class="row"><label for="mb">Maximum size (MB)</label><input id="mb" type="number" value="19" min="1" max="2000" step="1" required></div>
+<input id="slider" type="range" min="1" max="200" step="any" value="19" aria-label="Maximum size in MB">
+<div class="stats"><span>1 MB</span><span id="maxLabel">2,000 MB</span></div>
+<div id="presets"><button class="soft" value="9">9 MB</button><button class="soft" value="19">19 MB</button><button class="soft" value="24">24 MB</button><button class="soft" value="49">49 MB</button><button class="soft" value="99">99 MB</button></div>
+<p id="estimate">Enter up to 2,000 MB. Smaller files may lose detail.</p><small>MP4 · Processed on this PC · Original kept</small></fieldset></section>
+<div id="online">
 <div class="row"><label for="link" id="linkLabel">Video link</label><small id="source">YouTube · Shorts · TikTok</small></div>
 <div class="input" data-i="link"><input id="link" placeholder="Paste a YouTube or TikTok link" autocomplete="off" spellcheck="false"><button hidden id="clear" aria-label="Clear link" title="Clear link" style="font-size:20px">×</button><button class="soft" id="paste" data-i="paste">Paste</button></div>
 <section class="sheet" id="movie">
@@ -86,7 +128,7 @@ dl{margin:0}dt,dd{margin:0;padding:12px 0;border-bottom:1px solid #e0e8f6}dd{fon
 <div class="muted" id="hint">Drag the handles or enter times to trim a clip.</div>
 </fieldset></section>
 <section class="sheet" id="channel" hidden><div id="files"></div><div><h2>Channel transcripts</h2><dl><dt>Format</dt><dd>Plain text (.txt)</dd><dt>Captions</dt><dd>Manual or automatic</dd><dt>Language</dt><dd>English if available</dd></dl><p>Each captioned video gets its own file. Choose the same folder next time to pick up where you left off.</p></div></section>
-<div class="row" id="footer"><div><div class="label">Save to</div><div class="path" data-i="folder"><span id="dir"></span><button class="text" id="browse">Change</button><button id="open" class="text" data-i="open" title="Open folder" aria-label="Open folder"></button></div></div>
+</div><div class="row" id="footer"><div><div class="label">Save to</div><div class="path" data-i="folder"><span id="dir"></span><button class="text" id="browse">Change</button><button id="open" class="text" data-i="open" title="Open folder" aria-label="Open folder"></button></div></div>
 <button class="primary" id="go" data-i="down"><span id="action">Check link</span></button><button hidden id="cancel">Cancel</button></div>
 <progress hidden id="progress" max="100"></progress><div id="status" role="status">Save videos you own or have permission to download.</div></main>
 <dialog class="panel" id="multi"><div class="row"><h2>Batch download</h2><button class="text" id="closeBatch">Close</button></div>
@@ -94,13 +136,20 @@ dl{margin:0}dt,dd{margin:0;padding:12px 0;border-bottom:1px solid #e0e8f6}dd{fon
 <textarea id="links" rows="6" aria-label="Video links" placeholder="Paste up to 100 links, one per line"></textarea>
 <p id="validation" role="alert"></p><label>Export<select id="batchFormat"><option value="video">MP4</option><option value="silent">MP4 · No sound</option><option value="mp3">MP3 · Audio only</option></select></label><button id="queue" class="primary">Start batch</button></dialog>
 <dialog class="panel" id="logbook"><div class="row"><h2>Download history</h2><button id="closeLog" class="text">Done</button></div><p class="muted" id="historyNote">Last 100 media files on this PC. Clearing history keeps your files.</p><div id="records"></div><button class="text" id="erase">Clear history</button></dialog>
-<dialog id="settings"><div class="row"><h2>QuenduDock <small id="version"></small></h2><button class="text" id="closeDialog">Done</button></div><label><input id="updates" type="checkbox"> Automatic updates</label><p>New versions install when you close the app.</p><p>No sound removes the audio track from the saved MP4. Preview audio is independent.</p><p>Playing a preview downloads a temporary copy. Trimming downloads the full video before saving your clip.</p></dialog>
+<dialog id="upgrade" aria-labelledby="upgradeTitle" aria-describedby="upgradeNote">
+<span id="party" aria-hidden="true">🎉</span>
+<h2 id="upgradeTitle">Your update is ready!</h2>
+<p id="upgradeNote">QuenduDock will restart to install the new version. Prefer to keep working? We’ll update when you close the app.</p>
+<button class="primary" id="installUpdate">Update &amp; restart 🚀</button>
+<button class="text" id="later" autofocus>Later</button>
+</dialog>
+<dialog id="settings"><div class="row"><h2>QuenduDock <small id="version"></small></h2><button class="text" id="closeDialog">Done</button></div><label><input id="updates" type="checkbox"> Automatic updates</label><button class="soft" hidden id="showUpdate">🎉 Update ready</button><p>New versions install when you close the app.</p><p>No sound removes the audio track from the saved MP4. Preview audio is independent.</p><p>Playing a preview downloads a temporary copy. Trimming downloads the full video before saving your clip.</p></dialog>
 <script>
 
 
 'use strict'
 const $=id=>document.getElementById(id), send=(op,data={})=>window.ipc.postMessage(JSON.stringify({op,...data}))
-const icons={video:'M3 5h18v14H3z M10 9l5 3-5 3z',doc:'M6 2h8l5 5v15H6z M14 2v6h5 M9 12h7 M9 16h7',gear:'M4 6h16M4 12h16M4 18h16 M9 4v4 M16 10v4 M8 16v4',link:'M10 14a5 5 0 0 0 7 0l4-4a5 5 0 0 0-7-7l-2 2 M14 10a5 5 0 0 0-7 0l-4 4a5 5 0 0 0 7 7l2-2',paste:'M8 5H5v16h14V5h-3 M9 3h6v4H9z M9 12h6 M9 16h4',play:'M7 4l12 8-12 8Z',folder:'M2 5h8l2 3h10v12H2z M2 10h20',open:'M13 4h7v7 M20 4L10 14 M10 5H4v15h15v-6',down:'M12 3v12 M7 10l5 5 5-5 M4 16v5h16v-5'}
+const icons={compress:'M3 9h6V3 M9 9L3 3 M21 15h-6v6 M15 15l6 6 M15 3v6h6 M15 9l6-6 M9 21v-6H3 M9 15l-6 6',video:'M3 5h18v14H3z M10 9l5 3-5 3z',doc:'M6 2h8l5 5v15H6z M14 2v6h5 M9 12h7 M9 16h7',gear:'M4 6h16M4 12h16M4 18h16 M9 4v4 M16 10v4 M8 16v4',link:'M10 14a5 5 0 0 0 7 0l4-4a5 5 0 0 0-7-7l-2 2 M14 10a5 5 0 0 0-7 0l-4 4a5 5 0 0 0 7 7l2-2',paste:'M8 5H5v16h14V5h-3 M9 3h6v4H9z M9 12h6 M9 16h4',play:'M7 4l12 8-12 8Z',folder:'M2 5h8l2 3h10v12H2z M2 10h20',open:'M13 4h7v7 M20 4L10 14 M10 5H4v15h15v-6',down:'M12 3v12 M7 10l5 5 5-5 M4 16v5h16v-5'}
 function icon(i){return '<svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="'+icons[i]+'"/></svg>'}
 document.querySelectorAll('[data-i]').forEach(x=>x.insertAdjacentHTML('afterbegin',icon(x.dataset.i)))
 const link=$('link'),player=$('player'),lo=$('lo'),hi=$('hi'),start=$('start'),end=$('end'),quality=$('quality')
@@ -109,14 +158,45 @@ const fmt=ms=>Math.floor(ms/60000)+':'+String(Math.floor(ms/1000)%60).padStart(2
 function parse(s){let p=s.trim().split(':');if(p.length>3||p.some((x,i)=>!(i===p.length-1?/^\d+(\.\d{1,3})?$/:/^\d+$/).test(x)||(i&&+x>=60)))return NaN;return Math.round(p.reduce((a,x)=>60*a+Number(x),0)*1000)}
 function message(s='',type=''){$('status').textContent=s;$('status').className=type}
 $('format').onchange=render
+const theme=$('theme'),sys=window.matchMedia?.('(prefers-color-scheme: dark)')
+try{theme.value=localStorage.getItem('appearance')||'auto'}catch{}
+function applyTheme(){document.documentElement.classList.toggle('dark',theme.value==='dark'||(theme.value==='auto'&&!!sys?.matches))}
+theme.onchange=()=>{applyTheme();try{localStorage.setItem('appearance',theme.value)}catch{}}
+sys?.addEventListener('change',applyTheme);applyTheme()
+let local=false,bytes=null,phase=0,duration=0,retry=0
+const mb=$('mb'),slider=$('slider')
+function estimate(){
+ const size=+mb.value
+ if(mb.validity.valid){
+ slider.value=size<=100?size:100+100*Math.log(size/100)/Math.log(20);slider.setAttribute("aria-valuetext",size+" MB")
+ $('maxLabel').textContent='2,000 MB'
+ }
+ for(const button of $('presets').children)button.setAttribute('aria-pressed',+button.value===size)
+ $('estimate').textContent=!mb.validity.valid?'Enter a whole number from 1 to 2,000 MB.':bytes===null?'Enter up to 2,000 MB. Smaller files may lose detail.':bytes<=size*1e6?'Already within the limit. No compression needed.':'Reduce by at least '+Math.ceil(100*(1-size*1e6/bytes))+'%. Smaller files may lose detail.'
+ $('go').disabled=local&&bytes!==null&&(!mb.validity.valid||bytes<=size*1e6)
+}
+mb.oninput=()=>{message();estimate()}
+slider.onkeydown=e=>{if(['ArrowLeft','ArrowDown','ArrowRight','ArrowUp'].includes(e.key)){e.preventDefault();mb.value=Math.max(1,Math.min(2000,+mb.value+(['ArrowLeft','ArrowDown'].includes(e.key)?-1:1)));mb.oninput()}}
+slider.oninput=()=>{let n=+slider.value;mb.value=Math.round(n<=100?n:100*Math.pow(20,(n-100)/100));message();estimate()}
+for(const button of $('presets').children)button.onclick=()=>{mb.value=button.value;message();estimate()}
+$('choose').onclick=()=>send('chooseVideo')
+$('zipTab').onclick=()=>{
+ if(busy||local)return
+ clearTimeout(timer);player.pause();local=true;message();render()
+}
 function render(){
+ $('online').hidden=local;$('compressor').hidden=!local
+ $('target').disabled=$('choose').disabled=$('zipTab').disabled=busy
+ $('zipTab').setAttribute('aria-pressed',local)
+ $('vid').setAttribute('aria-pressed',!local&&!channel);$('txt').setAttribute('aria-pressed',!local&&channel)
+ estimate()
  $('batch').disabled=$('recent').disabled=busy;quality.disabled=$('format').value==='mp3'
  $('clear').hidden=!link.value
  for(let x of ['link','vid','txt','paste','browse','preview','clear'])$(x).disabled=busy
  $('editor').disabled=busy||!info
  $('go').hidden=busy;$('cancel').hidden=$('progress').hidden=!busy
- $('action').textContent=channel?'Download transcripts':info?({silent:'Save silent MP4',video:'Download MP4',mp3:'Save MP3'}[$('format').value]):'Check link'
- $('go').firstElementChild.querySelector('path').setAttribute('d',icons[!channel&&!info?'link':'down'])
+ $('action').textContent=local?(bytes===null?'Choose video':'Compress MP4'):channel?'Download transcripts':info?({silent:'Save silent MP4',video:'Download MP4',mp3:'Save MP3'}[$('format').value]):'Check link'
+ $('go').firstElementChild.querySelector('path').setAttribute('d',icons[local?'compress':!channel&&!info?'link':'down'])
 }
 function range(a,b,seek=false){
  lo.value=a;hi.value=b;start.value=fmt(a);end.value=fmt(b)
@@ -158,7 +238,9 @@ function folder(){
  const p=document.createElement('p');p.textContent='Saved transcripts will appear here as they finish.';$('files').append(p)
 }
 function mode(c){
- if(busy||channel===c)return
+ if(busy)return
+ if(local){local=false;message();render()}
+ if(channel===c)return
  links[+channel]=link.value;channel=c;link.value=links[+c]
  $('vid').setAttribute('aria-pressed',!c);$('txt').setAttribute('aria-pressed',c)
  $('channel').hidden=!c;$('movie').hidden=c
@@ -191,7 +273,7 @@ player.ontimeupdate=()=>{if(playingRange&&player.currentTime*1000>=+hi.value){pl
 player.onerror=()=>{if(player.hasAttribute('src')){message('This preview could not play. You can still save the MP4.','error');player.hidden=true;$('art').hidden=false}}
 $('preview').onclick=$('selection').onclick=()=>{if(valid()){if(player.hidden)run('preview');else play()}}
 function run(op){
- clearTimeout(timer);if(busy)return
+ clearTimeout(timer);if(busy||$('upgrade').open)return
  if(!link.value.trim()){message(channel?'Enter a channel link or @handle first.':'Paste a video link first.','error');link.focus();return}
  if(op==='download'&&!valid())return
  if(channel)folder()
@@ -199,9 +281,14 @@ function run(op){
  message({inspect:'Looking up video details…',preview:'Preparing a temporary preview…',download:'Starting your download…',channel:'Finding channel videos…'}[op])
  send(op,{link:link.value.trim(),start:start.value,end:end.value,size:+quality.value,format:$('format').value})
 }
-$('go').onclick=()=>run(channel?'channel':info?'download':'inspect')
+$('go').onclick=()=>{
+ if(!local)return run(channel?'channel':info?'download':'inspect')
+ if(bytes===null)return send('chooseVideo')
+ if(busy||!mb.validity.valid)return
+ busy=true;job='compress';phase=0;render();$('progress').removeAttribute('value');message('Reading video…');send('compress',{mb:+mb.value})
+}
 $('cancel').onclick=()=>{send('cancel');message('Cancelling…')}
-$('browse').onclick=()=>send('browse');$('open').onclick=()=>send('open',{channel:channel?link.value:''})
+$('browse').onclick=()=>send('browse');$('open').onclick=()=>send('open',{channel:channel&&!local?link.value:''})
 $('gear').onclick=()=>$('settings').showModal();$('closeDialog').onclick=()=>$('settings').close()
 $('updates').onchange=()=>send('updates',{on:$('updates').checked})
 let position='',pending=[]
@@ -217,7 +304,28 @@ $('queue').onclick=()=>{
 $('recent').onclick=()=>{send('history');$('logbook').showModal()}
 $('closeLog').onclick=()=>$('logbook').close()
 $('erase').onclick=()=>send('clearHistory')
+let ready=false,offered=false
+function offerUpdate(){
+ if(!ready||offered||busy||document.querySelector('dialog[open]'))return
+ offered=true
+ player.pause()
+ $('upgrade').showModal()
+}
+for(const dlg of document.querySelectorAll('dialog'))dlg.addEventListener('close',offerUpdate)
+$('later').onclick=()=>$('upgrade').close()
+$('showUpdate').onclick=()=>{offered=false;$('settings').close()}
+$('installUpdate').onclick=()=>{
+ if(!ready||busy)return
+ $('upgrade').close();send('installUpdate')
+}
 window.receive=e=>{
+ if(e.sourceFile){bytes=e.bytes;$('filename').textContent=e.sourceFile;$('fileinfo').textContent=(bytes/1e6).toFixed(2)+' MB';$('replaceFile').hidden=false;message();render()}
+ if(e.pass){phase=e.pass;duration=e.seconds;retry=e.retry;message(phase===1?'Analyzing video…':'Compressing video…')}
+ if(job==='compress'&&phase&&e.status?.startsWith('out_time_us=')){
+ let pct=Math.min(100,Math.max(0,Number(e.status.split('=')[1])/(duration*10000)))||0
+ $('progress').value=(phase-1)*50+pct/2
+ message((retry?'Adjusting size · ':'')+(phase===1?'Analyzing':'Compressing')+' · '+Math.floor(pct)+'%');return
+ }
  if(e.position)position=e.position+' · '
  if(e.failed)$('links').value=e.failed.map(i=>pending[i-1]).join('\n')
  if(e.missing)$('historyNote').textContent='File moved or deleted.'
@@ -235,6 +343,11 @@ window.receive=e=>{
  if(e.version)$('version').textContent='v'+e.version
  if('updates' in e)$('updates').checked=e.updates
  if(e.busy){busy=true;render()}
+ if('ready' in e){
+ ready=e.ready;$('showUpdate').hidden=!ready
+ if(!ready){offered=false;if($('upgrade').open)$('upgrade').close()}
+ offerUpdate()
+ }
  if(e.status){
  const pct=e.status.match(/([\d.]+)%/)
  if(pct)$('progress').value=+pct[1];else $('progress').removeAttribute('value')
@@ -257,7 +370,7 @@ window.receive=e=>{
  $('preview').hidden=$('cover').hidden=$('art').hidden=true;player.hidden=false
  player.onloadedmetadata=play;player.src='/preview.mp4?'+Date.now()
  }
- render()
+ render();offerUpdate()
 }
 render();send('init')
 </script></html>

@@ -10,6 +10,12 @@ Save YouTube videos, Shorts and public TikTok videos as MP4, silent MP4 or MP3 f
 
 **Windows 10 or 11 x64** · **Rust and Win32** · **MIT license**
 
+## Local compression and appearance
+
+Choose **Compression** and select a video from this PC. Enter a maximum of 1–2,000 MB (decimal), use a preset or drag the slider. Choose the output folder and press **Compress MP4**. QuenduDock uses two-pass H.264 and keeps the first audio track as AAC when present. It may reduce resolution to meet the limit. The original stays untouched. Already-small files are skipped. FFmpeg may need to download on first use.
+
+The appearance menu in the top right follows Windows by default. Choose **Light** or **Dark** for a remembered override, or **System** to follow Windows again.
+
 ## Roadmap
 
 QuenduDock is currently available for Windows. These features are planned, with no release dates yet.
@@ -43,7 +49,7 @@ Choose **Cancel** to stop. Use the same channel link and folder again to skip co
 
 Starting with **v2.2.0**, QuenduDock checks this repository's latest GitHub release when you open the app and every six hours while it stays open. It never needs a startup task or an administrator account. Turn off **Automatic updates** under Settings to disable future checks and installation. This setting is saved in your Windows profile.
 
-If a newer release is available, the app verifies an ECDSA P-256 signature on the version and SHA-256 digest, downloads the executable, and checks its digest. When the window shows **Update ready**, exit normally. The new version starts next time you open it. Keep the app in a writable folder. The previous executable stays beside it with a versioned `.previous` extension. Early exits and offline checks retry on a later launch. This updates QuenduDock itself, not the external tools. Users of v2.0.0 and v2.1.0 need to download the latest ZIP once, extract it, and open **QuenduDock.exe**.
+If a newer release is available, the app verifies an ECDSA P-256 signature on the version and SHA-256 digest, downloads the executable, and checks its digest. Starting with v2.6.0, a verified update prompts you when the app is idle. Choose **Update & restart** to install immediately or **Later** to install on normal exit. You can reopen the prompt from Settings. Earlier versions install on normal exit. Keep the app in a writable folder. The previous executable stays beside it with a versioned `.previous` extension. Early exits and offline checks retry on a later launch. This updates QuenduDock itself, not the external tools. Users of v2.0.0 and v2.1.0 need to download the latest ZIP once, extract it, and open **QuenduDock.exe**.
 
 ## First use and privacy
 

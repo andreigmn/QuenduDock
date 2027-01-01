@@ -16,6 +16,7 @@ use windows_sys::Win32::Security::Cryptography::*;
 
 const URL: &str = "https://github.com/andreigmn/QuenduDock/releases/latest/download";
 const KEY: &str = include_str!("../update-key.txt");
+static RESTART: AtomicBool = AtomicBool::new(false);
 static READY: Mutex<Option<Vec<u8>>> = Mutex::new(None);
 static ENABLED: AtomicBool = AtomicBool::new(false);
 static STARTED: AtomicBool = AtomicBool::new(false);
@@ -110,6 +111,14 @@ fn pref() -> Option<PathBuf> {
 pub fn enabled() -> bool {
     pref().is_some_and(|p| !p.exists())
 }
+pub fn ready() -> bool {
+    ENABLED.load(SeqCst) && enabled() && READY.lock().unwrap().is_some()
+}
+pub fn request_restart() -> bool {
+    let ok = ready();
+    RESTART.store(ok, SeqCst);
+    ok
+}
 pub fn start(on: bool) {
     ENABLED.store(on, SeqCst);
     if !on || STARTED.swap(true, SeqCst) {
@@ -190,7 +199,19 @@ pub fn finish() {
     if let Ok(exe) = std::env::current_exe() {
         if ENABLED.load(SeqCst) && enabled() {
             if let Some(bytes) = READY.lock().unwrap().take() {
-                if install(&exe, &bytes).is_err() {
+                if install(&exe, &bytes).is_ok() {
+                    if RESTART.load(SeqCst) && std::process::Command::new(&exe).spawn().is_err() {
+                        unsafe {
+                            windows_sys::Win32::UI::WindowsAndMessaging::MessageBoxW(
+                                null_mut(),
+                                wide("Update installed. Open QuenduDock again to continue.")
+                                    .as_ptr(),
+                                wide("QuenduDock").as_ptr(),
+                                0,
+                            );
+                        }
+                    }
+                } else {
                     unsafe {
                         windows_sys::Win32::UI::WindowsAndMessaging::MessageBoxW(null_mut(),wide("Could not install this update. Check that the folder is writable and no other copies are running.").as_ptr(),wide("QuenduDock").as_ptr(),0);
                     }

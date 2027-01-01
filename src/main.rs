@@ -1,4 +1,5 @@
 #![windows_subsystem = "windows"]
+mod compression;
 mod transcripts;
 mod update;
 use std::{
@@ -210,6 +211,9 @@ struct Tools {
 }
 impl Tools {
     fn find(video: bool) -> R<Self> {
+        Self::locate(video, false)
+    }
+    fn locate(video: bool, local_only: bool) -> R<Self> {
         let local = PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default());
         let root = local.join(r"QuenduDock\tools-v1");
         let yt = root.join("yt-dlp.exe");
@@ -229,8 +233,7 @@ impl Tools {
         } else {
             root.join("node.exe")
         };
-        if !yt.is_file()
-            || !node.is_file()
+        if (!local_only && (!yt.is_file() || !node.is_file()))
             || (video && (!ff.is_file() || !ff.with_file_name("ffprobe.exe").is_file()))
         {
             let dir = root.join(format!("setup-{}", std::process::id()));
@@ -288,7 +291,7 @@ impl Tools {
                 Ok(())
             };
             let result = (|| -> R<()> {
-                if !yt.is_file() {
+                if !local_only && !yt.is_file() {
                     fetch(
                         "yt-dlp",
                         "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp.exe",
@@ -296,7 +299,7 @@ impl Tools {
                         &[],
                     )?
                 }
-                if !node.is_file() {
+                if !local_only && !node.is_file() {
                     fetch(
                         "Node.js",
                         "https://nodejs.org/dist/v26.14.0/node-v26.14.0-win-x64.zip",

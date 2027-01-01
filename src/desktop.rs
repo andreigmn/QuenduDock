@@ -210,7 +210,7 @@ fn handle(v: Value) {
     let base = DIR.with_borrow(Clone::clone);
     match op {
         "init" => notify(
-            json!({"dir":base,"updates":update::enabled(),"version":env!("CARGO_PKG_VERSION"),"busy":BUSY.get()}),
+            json!({"dir":base,"updates":update::enabled(),"ready":update::ready(),"version":env!("CARGO_PKG_VERSION"),"busy":BUSY.get()}),
         ),
         "history" | "clearHistory" if !BUSY.get() => {
             if op == "clearHistory" {
@@ -238,9 +238,24 @@ fn handle(v: Value) {
                 notify(json!({"missing":true}));
             }
         }
+        "chooseVideo" if !BUSY.get() => compression::pick(),
         "cancel" => CANCEL.store(true, SeqCst),
+        "installUpdate" => {
+            if !BUSY.get() && !CLOSING.get() && update::request_restart() {
+                CLOSING.set(true);
+                unsafe {
+                    DestroyWindow(WINDOW.load(SeqCst) as _);
+                }
+            } else {
+                notify(
+                    json!({"ready":update::ready(),"status":"Update unavailable. Check your settings or try again when idle."}),
+                );
+            }
+        }
         "updates" => {
-            if update::preference(v["on"] == true).is_err() {
+            let failed = update::preference(v["on"] == true).is_err();
+            notify(json!({"ready":update::ready(),"updates":update::enabled()}));
+            if failed {
                 notify(
                     json!({"updates":update::enabled(),"status":"Could not save your preference."}),
                 )
@@ -262,10 +277,21 @@ fn handle(v: Value) {
                 status("Could not open that folder.")
             }
         }
-        "batch" | "inspect" | "download" | "preview" | "channel" if !BUSY.replace(true) => {
+        "compress" | "batch" | "inspect" | "download" | "preview" | "channel"
+            if !BUSY.replace(true) =>
+        {
             CANCEL.store(false, SeqCst);
+            let source = compression::selected();
             thread::spawn(move || {
-                let mut result = task(v, base).unwrap_or_else(|e| json!({"error":e}));
+                let mut result = if v["op"] == "compress" {
+                    source
+                        .ok_or_else(|| String::from("Choose a video first."))
+                        .and_then(|p| compression::run(&p, &base, v["mb"].as_u64().unwrap_or(0)))
+                        .map(|message| json!({"message":message}))
+                } else {
+                    task(v, base)
+                }
+                .unwrap_or_else(|e| json!({"error":e}));
                 result["done"] = json!(true);
                 notify(result);
             });
@@ -306,7 +332,7 @@ unsafe extern "system" fn procwin(w: HWND, m: u32, a: usize, b: isize) -> isize 
             0
         }
         _ if m == WM_APP + 2 => {
-            status("Update ready. Close QuenduDock to install it.");
+            notify(json!({"ready":update::ready()}));
             0
         }
         _ => DefWindowProcW(w, m, a, b),
