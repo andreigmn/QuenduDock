@@ -88,6 +88,7 @@ enum Act {
     Prev,
     Next,
     Updates,
+    CheckUpdates,
     Discord,
     Offer,
     Install,
@@ -148,6 +149,8 @@ struct Ui {
     pct: f64,
     seconds: f64,
     retry: bool,
+    checking: bool,
+    check_status: String,
     updates: bool,
     ready: bool,
     offered: bool,
@@ -372,6 +375,10 @@ impl Ui {
             self.bytes = v["bytes"].as_u64().unwrap_or(0);
             self.msg.clear();
         }
+        if let Some(status) = v["checked"].as_str() {
+            self.checking = false;
+            self.check_status = status.into();
+        }
         if let Some(on) = v["updates"].as_bool() {
             self.updates = on;
         }
@@ -560,6 +567,7 @@ impl Ui {
                     | A::Option(_)
                     | A::Settings
                     | A::Updates
+                    | A::CheckUpdates
                     | A::Discord
                     | A::Close
                     | A::Pause
@@ -713,6 +721,11 @@ impl Ui {
             A::Prev => self.page = self.page.saturating_sub(1),
             A::Next => self.page += 1,
             A::Updates => handle(json!({"op":"updates","on":!self.updates})),
+            A::CheckUpdates => {
+                self.checking = true;
+                self.check_status.clear();
+                update::check(true);
+            }
             A::Discord => handle(json!({"op":"discord"})),
             A::Offer => {
                 self.offered = false;

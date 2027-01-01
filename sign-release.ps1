@@ -2,7 +2,8 @@
 $ErrorActionPreference = 'Stop'
 Push-Location $PSScriptRoot
 try {
-    $version = (Get-Content Cargo.toml | Select-String '^version\s*=\s*"([0-9.]+)"').Matches.Groups[1].Value
+    $version = (Get-Content Cargo.toml | Select-String '^version\s*=\s*"([0-9.]+(?:-beta\.[0-9]+)?)"').Matches.Groups[1].Value
+    if (!$version) { throw "Invalid release version" }
     $key = [Security.Cryptography.CngKey]::Open('QuenduDock-Release-v1')
     $public = [Convert]::ToHexString($key.Export([Security.Cryptography.CngKeyBlobFormat]::EccPublicBlob))
     if ($public -ne (Get-Content update-key.txt -Raw).Trim()) { throw 'Unexpected release key' }

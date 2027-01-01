@@ -193,6 +193,17 @@ impl Ui {
                 accent,
                 0
             );
+            let discord = [right - 432, 14, 164, 36];
+            c.discord(discord, self.hover == A::Discord);
+            text!(
+                [right - 393, 14, 118, 36],
+                "Join the Discord",
+                14,
+                true,
+                white,
+                DT_CENTER
+            );
+            hit!(A::Discord, discord);
             button!(
                 if busy { A::None } else { A::Batch },
                 [right - 254, 15, 55, 34],
@@ -1004,9 +1015,34 @@ impl Ui {
                             soft,
                             -1
                         );
+                    } else {
+                        button!(
+                            if self.checking {
+                                A::None
+                            } else {
+                                A::CheckUpdates
+                            },
+                            [r - 173, t + 65, 173, 37],
+                            if self.checking {
+                                "Checking…"
+                            } else {
+                                "Check for updates"
+                            },
+                            accent,
+                            soft,
+                            -1
+                        );
                     }
                     for (i, s) in [
-                        "New versions install when you close the app.",
+                        if self.checking {
+                            "Checking GitHub…"
+                        } else if !self.check_status.is_empty() {
+                            self.check_status.as_str()
+                        } else if self.updates {
+                            "New versions install when you close the app."
+                        } else {
+                            "Check manually to review an update."
+                        },
                         "",
                         "No sound removes the audio track from the saved",
                         "MP4. Preview audio is independent.",
@@ -1103,8 +1139,11 @@ impl Ui {
                 A::Offer => {
                     for (i, s) in [
                         "QuenduDock will restart to install the new version.",
-                        "Prefer to keep working? We’ll update when you",
-                        "close the app.",
+                        if self.updates {
+                            "Choose Later to install when you close the app."
+                        } else {
+                            "With automatic updates off, Later skips installation."
+                        },
                     ]
                     .iter()
                     .enumerate()

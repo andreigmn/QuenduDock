@@ -14,7 +14,6 @@ use std::{
 };
 use windows_sys::Win32::Security::Cryptography::*;
 
-const URL: &str = "https://github.com/andreigmn/QuenduDock/releases/latest/download";
 const KEY: &str = include_str!("../update-key.txt");
 static RESTART: AtomicBool = AtomicBool::new(false);
 static READY: Mutex<Option<Vec<u8>>> = Mutex::new(None);
@@ -70,19 +69,25 @@ fn version(s: &str) -> Option<[u32; 3]> {
     ];
     parts.next().is_none().then_some(nums)
 }
+fn rank(s: &str) -> Option<([u32; 3], bool, u32)> {
+    let (base, beta) = match s.split_once("-beta.") {
+        Some((base, n)) => (base, Some(n.parse::<u32>().ok()?)),
+        None => (s, None),
+    };
+    Some((version(base)?, beta.is_none(), beta.unwrap_or(0)))
+}
 fn manifest(bytes: &[u8], installed: &str) -> Option<[u8; 32]> {
     let (data, sig) = std::str::from_utf8(bytes).ok()?.trim().split_once('\n')?;
     if !verify(data.as_bytes(), &decode(sig)?) {
         return None;
     }
     let (v, hash) = data.strip_prefix("QuenduDock-win64 ")?.split_once(' ')?;
-    let stable = installed.split_once('-').map_or(installed, |p| p.0);
-    if version(v)? < version(stable)? || (installed == stable && version(v)? == version(stable)?) {
+    if rank(v)? <= rank(installed)? {
         return None;
     }
     decode(hash)
 }
-fn fetch(name: &str, limit: usize) -> Option<Vec<u8>> {
+fn fetch(url: &str, limit: usize) -> Option<Vec<u8>> {
     let out = command(Path::new(r"C:\Windows\System32\curl.exe"))
         .args([
             "-q",
@@ -95,17 +100,76 @@ fn fetch(name: &str, limit: usize) -> Option<Vec<u8>> {
             "45",
             "--max-filesize",
             &limit.to_string(),
-            &format!("{URL}/{name}"),
+            url,
         ])
         .output()
         .ok()?;
     (out.status.success() && out.stdout.len() <= limit).then_some(out.stdout)
 }
-fn download(installed: &str) -> Option<Vec<u8>> {
-    let expected = manifest(&fetch("QuenduDock.update", 1024)?, installed)?;
-    let bytes = fetch("QuenduDock.exe", 16 * 1024 * 1024)?;
-    (bytes.starts_with(b"MZ") && Sha256::digest(&bytes)[..] == expected).then_some(bytes)
+type Check<T> = Result<T, &'static str>;
+fn candidate<'a>(list: &'a [serde_json::Value], installed: &str) -> Option<&'a str> {
+    list.iter()
+        .filter(|r| {
+            r["draft"] == false && (r["prerelease"] == false || installed.contains("-beta."))
+        })
+        .filter_map(|r| r["tag_name"].as_str()?.strip_prefix('v'))
+        .filter(|s| {
+            s.bytes()
+                .all(|b| b.is_ascii_digit() || b".-beta".contains(&b))
+                && rank(s).is_some()
+                && (installed.contains("-beta.") || !s.contains('-'))
+        })
+        .max_by_key(|s| rank(s))
 }
+fn download(installed: &str) -> Check<Option<Vec<u8>>> {
+    let data = fetch(
+        "https://api.github.com/repos/andreigmn/QuenduDock/releases?per_page=20",
+        1024 * 1024,
+    )
+    .ok_or("Cannot reach GitHub. Try again later.")?;
+    let list: Vec<serde_json::Value> =
+        serde_json::from_slice(&data).map_err(|_| "Invalid GitHub response.")?;
+    let v = candidate(&list, installed).ok_or("No compatible releases found.")?;
+    if rank(v) <= rank(installed) {
+        return Ok(None);
+    }
+    let url = format!("https://github.com/andreigmn/QuenduDock/releases/download/v{v}");
+    let m = fetch(&format!("{url}/QuenduDock.update"), 1024)
+        .ok_or("Signed update unavailable. Try again later.")?;
+    let expected = manifest(&m, installed)
+        .filter(|_| m.starts_with(format!("QuenduDock-win64 {v} ").as_bytes()))
+        .ok_or("Update signature check failed.")?;
+    let bytes = fetch(&format!("{url}/QuenduDock.exe"), 16 * 1024 * 1024)
+        .ok_or("Could not download update. Try again.")?;
+    if !bytes.starts_with(b"MZ") || Sha256::digest(&bytes)[..] != expected {
+        return Err("Update file verification failed.");
+    }
+    Ok(Some(bytes))
+}
+static MANUAL: AtomicBool = AtomicBool::new(false);
+static CHECKING: AtomicBool = AtomicBool::new(false);
+pub fn check(manual: bool) {
+    if CHECKING.swap(true, SeqCst) {
+        return;
+    }
+    thread::spawn(move || {
+        let result = download(env!("CARGO_PKG_VERSION"));
+        let status = match result {
+            Ok(Some(bytes)) => {
+                if manual || (ENABLED.load(SeqCst) && enabled()) {
+                    *READY.lock().unwrap() = Some(bytes);
+                    MANUAL.store(manual, SeqCst);
+                }
+                "Verified update available."
+            }
+            Ok(None) => "You’re up to date.",
+            Err(message) => message,
+        };
+        CHECKING.store(false, SeqCst);
+        crate::notify(serde_json::json!({"ready":ready(),"checked":status}));
+    });
+}
+
 fn pref() -> Option<PathBuf> {
     Some(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join(r"QuenduDock\disable-auto-update"))
 }
@@ -113,7 +177,7 @@ pub fn enabled() -> bool {
     pref().is_some_and(|p| !p.exists())
 }
 pub fn ready() -> bool {
-    ENABLED.load(SeqCst) && enabled() && READY.lock().unwrap().is_some()
+    (MANUAL.load(SeqCst) || (ENABLED.load(SeqCst) && enabled())) && READY.lock().unwrap().is_some()
 }
 pub fn request_restart() -> bool {
     let ok = ready();
@@ -126,19 +190,8 @@ pub fn start(on: bool) {
         return;
     }
     thread::spawn(|| loop {
-        if ENABLED.load(SeqCst) && enabled() {
-            if let Some(bytes) = download(env!("CARGO_PKG_VERSION")) {
-                *READY.lock().unwrap() = Some(bytes);
-                unsafe {
-                    windows_sys::Win32::UI::WindowsAndMessaging::PostMessageW(
-                        crate::WINDOW.load(SeqCst) as _,
-                        windows_sys::Win32::UI::WindowsAndMessaging::WM_APP + 2,
-                        0,
-                        0,
-                    );
-                }
-                return;
-            }
+        if ENABLED.load(SeqCst) && enabled() && !ready() {
+            check(false);
         }
         thread::sleep(Duration::from_secs(6 * 3600));
     });
@@ -198,7 +251,7 @@ fn migrate_legacy(exe: &Path) {
 }
 pub fn finish() {
     if let Ok(exe) = std::env::current_exe() {
-        if ENABLED.load(SeqCst) && enabled() {
+        if RESTART.load(SeqCst) || (ENABLED.load(SeqCst) && enabled()) {
             if let Some(bytes) = READY.lock().unwrap().take() {
                 if install(&exe, &bytes).is_ok() {
                     if RESTART.load(SeqCst) && std::process::Command::new(&exe).spawn().is_err() {
@@ -225,6 +278,15 @@ pub fn finish() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn release_channels() {
+        let list = serde_json::json!([{"tag_name":"v2.7.0-beta.2","draft":false,"prerelease":true},{"tag_name":"v2.6.1","draft":false,"prerelease":false}]);
+        let list = list.as_array().unwrap();
+        assert_eq!(candidate(list, "2.7.0-beta.1"), Some("2.7.0-beta.2"));
+        assert_eq!(candidate(list, "2.6.1"), Some("2.6.1"));
+        assert!(rank("2.7.0") > rank("2.7.0-beta.10"));
+        assert!(rank("2.7.0-beta.10") > rank("2.7.0-beta.2"));
+    }
     #[test]
     fn rejects_bad_signatures() {
         assert!(manifest(
@@ -284,7 +346,7 @@ mod tests {
     #[test]
     #[ignore = "Requires a published release and internet access"]
     fn live_release() {
-        assert!(download("2.0.0").is_some())
+        assert!(download("2.0.0").unwrap().is_some())
     }
     #[test]
     fn replace_running_copy() {

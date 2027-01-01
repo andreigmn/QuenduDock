@@ -2,9 +2,9 @@
 
 # QuenduDock
 
-## Native Windows preview · v2.7.0-beta.1
+## Native Windows preview · v2.7.0-beta.2
 
-Run the included **QuenduDock.exe**. The Rust interface uses Win32, GDI+ and Windows Media Foundation. No embedded browser or WebView2 runtime is required. Media playback requires the Windows media components. The preview shares history, helper tools and update settings with the released app. Its appearance preference is stored in %LOCALAPPDATA%\QuenduDock\appearance.txt. It starts in System mode. This unsigned preview can update to v2.7.0 or a newer stable release if automatic updates are enabled.
+Run the included **QuenduDock.exe**. The Rust interface uses Win32, GDI+ and Windows Media Foundation. No embedded browser or WebView2 runtime is required. Media playback requires the Windows media components. The preview shares history, helper tools and update settings with the released app. Its appearance preference is stored in %LOCALAPPDATA%\QuenduDock\appearance.txt. It starts in System mode. This preview checks for newer signed beta and stable updates. Stable builds stay on the stable channel.
 
 Save YouTube videos, Shorts and public TikTok videos as MP4, silent MP4 or MP3 files. Choose a resolution, set optional trim times, and save the result on your PC.
 
@@ -40,7 +40,7 @@ Use only media you have permission to download. The app handles one finished vid
 
 ### Transcripts
 
-Choose **Transcripts** and paste a YouTube video, Short or public TikTok video. Preview and search available captions, toggle timestamps, copy the full transcript or download TXT, PDF, Word (.docx) or Markdown. Search filters only the preview. QuenduDock uses published or automatic caption tracks. It does not generate captions from audio. Availability depends on the platform and region. PDF uses the Windows Consolas font. For text outside its character coverage, use Word or UTF-8 text.
+Choose **Transcripts** and paste a YouTube video, Short or public TikTok video. YouTube transcript requests prefer IPv4 and can retry using the default connection. Preview and search available captions, toggle timestamps, copy the full transcript or download TXT, PDF, Word (.docx) or Markdown. Search filters only the preview. QuenduDock uses published or automatic caption tracks. It does not generate captions from audio. Availability depends on the platform and region. PDF uses the Windows Consolas font. For text outside its character coverage, use Word or UTF-8 text.
 
 ### TikTok slideshows
 
@@ -54,11 +54,11 @@ QuenduDock saves a UTF-8 text file per captioned video in a **Transcripts - …*
 
 Choose **Cancel** to stop. Use the same channel link and folder again to skip completed files. Keep the video ID in brackets at the end of each filename. Check **report.log** for missing captions or errors. Download speed depends on YouTube and the network. If YouTube limits requests, wait before resuming.
 
-## Automatic updates
+## Updates
 
-Starting with **v2.2.0**, QuenduDock checks this repository's latest GitHub release when you open the app and every six hours while it stays open. It never needs a startup task or an administrator account. Turn off **Automatic updates** under Settings to disable future checks and installation. This setting is saved in your Windows profile.
+Use **Settings → Check for updates** to check GitHub on demand, even with automatic updates disabled. Automatic checks run at launch and every six hours. It never needs a startup task or an administrator account. Turn off **Automatic updates** under Settings to disable scheduled checks and installation on exit. This setting is saved in your Windows profile.
 
-If a newer release is available, the app verifies an ECDSA P-256 signature on the version and SHA-256 digest, downloads the executable, and checks its digest. Starting with v2.6.0, a verified update prompts you when the app is idle. Choose **Update & restart** to install immediately or **Later** to install on normal exit. You can reopen the prompt from Settings. Earlier versions install on normal exit. Keep the app in a writable folder. The previous executable stays beside it with a versioned `.previous` extension. Early exits and offline checks retry on a later launch. This updates QuenduDock itself, not the external tools. Users of v2.0.0 and v2.1.0 need to download the latest ZIP once, extract it, and open **QuenduDock.exe**.
+If a newer release is available, the app verifies an ECDSA P-256 signature on the version and SHA-256 digest, downloads the executable, and checks its digest. Starting with v2.6.0, a verified update prompts you when the app is idle. Choose **Update & restart** to install immediately or **Later** to defer. With automatic updates enabled, deferred updates install on normal exit. You can reopen the prompt from Settings. Earlier versions install on normal exit. Keep the app in a writable folder. The previous executable stays beside it with a versioned `.previous` extension. Early exits and offline checks retry on a later launch. This updates QuenduDock itself, not the external tools. Users of v2.0.0 and v2.1.0 need to download the latest ZIP once, extract it, and open **QuenduDock.exe**.
 
 ## First use and privacy
 
@@ -93,6 +93,6 @@ The original QuenduDock code and artwork are released under the [MIT license](LI
 
 ## Publishing an update
 
-Bump the version in Cargo.toml, Cargo.lock and theme.ps1. Run the tests and build, then use `pwsh -File ./sign-release.ps1` on the release maintainer's Windows account. Run `cargo test --locked signed_release -- --ignored` to validate the signature. Publish the exact signed build as **QuenduDock.exe**, **QuenduDock.update** and **QuenduDock-Windows-x64.zip** together on the latest stable GitHub release. The ZIP must contain the same executable. Verify the live update with `cargo test --locked live_release -- --ignored`.
+Bump the version in Cargo.toml, Cargo.lock and theme.ps1. Run the tests and build, then use `pwsh -File ./sign-release.ps1` on the release maintainer's Windows account. Run `cargo test --locked signed_release -- --ignored` to validate the signature. Publish the exact signed build as **QuenduDock.exe**, **QuenduDock.update** and **QuenduDock-Windows-x64.zip** together on the GitHub release. Mark beta versions as prereleases. The ZIP must contain the same executable. Verify the live update with `cargo test --locked live_release -- --ignored`.
 
 Only the public verification key is in this repository. The release key stays in the maintainer's Windows key store. If the private key is lost, users will need a manual upgrade to trust a replacement. Forks should set their own release URL and public key before distributing builds.

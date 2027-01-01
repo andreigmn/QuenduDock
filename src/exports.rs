@@ -166,12 +166,22 @@ fn parse(data: &str, timed: bool) -> R<String> {
     Ok(out.join("\r\n"))
 }
 fn fetch(link: &str) -> R<String> {
+    let tools = Tools::find(false)?;
+    if link.starts_with("https://www.youtube.com/") {
+        return transcripts::prefer_ipv4(|ipv4| fetch_track(&tools, link, ipv4));
+    }
+    fetch_track(&tools, link, false)
+}
+fn fetch_track(tools: &Tools, link: &str, ipv4: bool) -> R<String> {
     let dir = tempfile::tempdir().map_err(err)?;
-    let mut cmd = Tools::find(false)?.youtube();
+    let mut cmd = tools.youtube();
+    if ipv4 {
+        cmd.arg("--force-ipv4");
+    }
+
     execute(
         cmd.current_dir(dir.path()).args([
             "--skip-download",
-            "--ignore-no-formats-error",
             "--write-subs",
             "--write-auto-subs",
             "--sub-format",
@@ -434,6 +444,40 @@ mod tests {
         let result = transcript(&v, dir.path()).unwrap();
         assert!(result["body"].as_str().unwrap().starts_with('['));
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+    #[test]
+    #[ignore = "Uses a public YouTube Short and a Stanford lecture"]
+    fn youtube_short_and_long() {
+        let dir = tempfile::tempdir().unwrap();
+        for (link, id, phrase, end, min) in [
+            (
+                "https://www.youtube.com/shorts/2i-S2N7cENw",
+                "2i-S2N7cENw",
+                "oxygen",
+                "[1:00",
+                25,
+            ),
+            (
+                "https://www.youtube.com/watch?v=UF8uR6Z6KLc",
+                "UF8uR6Z6KLc",
+                "Stanford",
+                "[15:01",
+                200,
+            ),
+        ] {
+            let out =
+                transcript(&json!({"link":link,"ext":"txt","timed":true}), dir.path()).unwrap();
+            let text =
+                fs::read_to_string(dir.path().join(format!("Transcript - {id}.txt"))).unwrap();
+            let body = out["body"].as_str().unwrap();
+            assert!(
+                text.contains(body)
+                    && body.contains(phrase)
+                    && body.contains(end)
+                    && body.lines().count() >= min
+            );
+            println!("{id}: {} lines, {} bytes", body.lines().count(), text.len());
+        }
     }
     #[test]
     #[ignore = "Live public slideshow"]

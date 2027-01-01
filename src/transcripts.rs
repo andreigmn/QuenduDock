@@ -96,28 +96,41 @@ fn plain(data: &[u8]) -> R<String> {
     Ok(lines.join("\r\n"))
 }
 
-fn list(tools: &Tools, channel: &str, limit: Option<&str>) -> R<Vec<String>> {
-    let mut cmd = tools.youtube();
-    cmd.args(["--yes-playlist", "--flat-playlist", "--print", "id"]);
-    if let Some(n) = limit {
-        cmd.args(["--playlist-end", n]);
-    }
-    let mut seen = HashSet::new();
-    let mut ids = Vec::new();
-    execute(cmd.arg(channel), |id| {
-        if id.len() == 11
-            && id
-                .bytes()
-                .all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
-            && seen.insert(id.to_owned())
-        {
-            ids.push(id.to_owned());
+pub(super) fn prefer_ipv4<T>(mut attempt: impl FnMut(bool) -> R<T>) -> R<T> {
+    match attempt(true) {
+        Err(e) if !limited(&e) && !CANCEL.load(SeqCst) && !e.contains("No supported captions") => {
+            attempt(false)
         }
-    })?;
-    if ids.is_empty() {
-        return Err("No accessible videos found on this channel.".into());
+        result => result,
     }
-    Ok(ids)
+}
+fn list(tools: &Tools, channel: &str, limit: Option<&str>) -> R<Vec<String>> {
+    prefer_ipv4(|ipv4| {
+        let mut cmd = tools.youtube();
+        if ipv4 {
+            cmd.arg("--force-ipv4");
+        }
+        cmd.args(["--yes-playlist", "--flat-playlist", "--print", "id"]);
+        if let Some(n) = limit {
+            cmd.args(["--playlist-end", n]);
+        }
+        let mut seen = HashSet::new();
+        let mut ids = Vec::new();
+        execute(cmd.arg(channel), |id| {
+            if id.len() == 11
+                && id
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
+                && seen.insert(id.to_owned())
+            {
+                ids.push(id.to_owned());
+            }
+        })?;
+        if ids.is_empty() {
+            return Err("No accessible videos found on this channel.".into());
+        }
+        Ok(ids)
+    })
 }
 
 pub fn folder(channel: &str, base: &Path) -> PathBuf {
@@ -136,40 +149,45 @@ pub fn download(tools: &Tools, channel: &str, base: &Path) -> R<String> {
 }
 
 fn fetch(tools: &Tools, ids: &[&str], tmp: &Path, original: bool) -> R<()> {
-    let mut cmd = tools.youtube();
-    cmd.current_dir(tmp).args([
-        "--skip-download",
-        "--no-simulate",
-        "--ignore-no-formats-error",
-        "--write-subs",
-        "--write-auto-subs",
-        "--sub-format",
-        "json3",
-        "--quiet",
-        "--no-progress",
-        "--sleep-requests",
-        "0",
-        "--sleep-subtitles",
-        "0",
-        "--abort-on-error",
-        "--print-to-file",
-        "after_video:%(.{id,title})j",
-        "%(id)s.meta",
-        "-o",
-        "%(id)s.%(ext)s",
-    ]);
-    if original {
-        cmd.args([
-            "--sub-langs",
-            "en-orig",
-            "--extractor-args",
-            "youtube:skip=hls,dash;player_skip=js",
+    prefer_ipv4(|ipv4| {
+        let mut cmd = tools.youtube();
+        if ipv4 {
+            cmd.arg("--force-ipv4");
+        }
+        cmd.current_dir(tmp).args([
+            "--skip-download",
+            "--no-simulate",
+            "--ignore-no-formats-error",
+            "--write-subs",
+            "--write-auto-subs",
+            "--sub-format",
+            "json3",
+            "--quiet",
+            "--no-progress",
+            "--sleep-requests",
+            "0",
+            "--sleep-subtitles",
+            "0",
+            "--abort-on-error",
+            "--print-to-file",
+            "after_video:%(.{id,title})j",
+            "%(id)s.meta",
+            "-o",
+            "%(id)s.%(ext)s",
         ]);
-    }
-    for id in ids {
-        cmd.arg(format!("https://www.youtube.com/watch?v={id}"));
-    }
-    execute(&mut cmd, |_| {})
+        if original {
+            cmd.args([
+                "--sub-langs",
+                "en-orig",
+                "--extractor-args",
+                "youtube:skip=hls,dash;player_skip=js",
+            ]);
+        }
+        for id in ids {
+            cmd.arg(format!("https://www.youtube.com/watch?v={id}"));
+        }
+        execute(&mut cmd, |_| {})
+    })
 }
 
 fn save(tmp: &Path, id: &str, dir: &Path) -> R<bool> {
