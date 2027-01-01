@@ -1,31 +1,41 @@
 #!/usr/bin/env bash
 set -euo pipefail
-export CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
 cargo build --locked --release
 cd desktop
-mkdir -p ../dist/release
+mkdir -p ../dist/release ../dist/checks
 dest="$PWD/../dist/release"
+screen="$PWD/../dist/checks/window.png"
 arch=$(uname -m)
 id=com.quenduhub.QuenduDock
-platform=$(uname | tr '[:upper:]' '[:lower:]')
-cpu=arm64
-if [[ $arch == x86_64 ]]; then cpu=x64; fi
 fetch(){
   curl -fsSL --retry 3 "$1" -o "$2"
   echo "$3  $2" | shasum -a 256 -c -
 }
-case "$platform-$cpu" in
-darwin-arm64) sum=84f1ec67f762bcdefc201c230cbbf289259e9e095ff7327094f6a3c9776a9cb2;;
-darwin-x64) sum=f95e531c5e2c6ecc4f867b9b8f3e5d636115e4f4cd55b34acc74ff43e6119a5b;;
-linux-arm64) sum=25f49e194042f771abd72b5524ed4750112d4da7101a3ee35f788c8ddbe1f447;;
-linux-x64) sum=274b637d90afc70e027efac2423161769b4ccc953c3af248d0287af6e6fe5d4c;;
-esac
-fetch "https://github.com/electron/electron/releases/download/v45.8.3/electron-v45.8.3-$platform-$cpu.zip" electron.zip "$sum"
-if [[ $platform == linux ]]; then
-  root=AppDir/opt/quendudock
-  mkdir -p "$root"
-  unzip -q electron.zip -d "$root"
-  resources="$root/resources"
+exe=../target/release/quendudock
+ls -lh "$exe"
+if [[ $(uname) == Darwin ]]; then
+  root=QuenduDock.app/Contents
+  mkdir -p "$root/MacOS" "$root/Resources" badge.iconset
+  for size in 16 32 128 256; do
+    cp "../assets/badge$size.png" "badge.iconset/icon_${size}x$size.png"
+  done
+  iconutil -c icns badge.iconset
+  cp badge.icns ../LICENSE ../Third-party.txt README.md OFL.txt "$root/Resources/"
+  cp Info.plist "$root/"
+  install -m755 "$exe" "$root/MacOS/QuenduDock"
+  codesign --force --sign - QuenduDock.app
+  codesign --verify --deep --strict QuenduDock.app
+  otool -L "$root/MacOS/QuenduDock"
+  QD_SMOKE=1 QD_CAPTURE="$screen" python3 -c 'import subprocess;subprocess.run(["QuenduDock.app/Contents/MacOS/QuenduDock"],timeout=60,check=True)'
+  mkdir release-mac
+  mv QuenduDock.app release-mac/
+  cp README.md release-mac/
+  ditto -c -k release-mac "$dest/QuenduDock-macOS-$arch.zip"
+else
+  ldd "$exe"
+  mkdir -p AppDir/usr/bin AppDir/usr/share/doc/quendudock
+  install -m755 "$exe" ../test-tools/yt-dlp AppDir/usr/bin/
+  cp ../LICENSE ../Third-party.txt README.md OFL.txt *-LICENSE AppDir/usr/share/doc/quendudock/
   install -m755 AppRun AppDir/
   cp ../assets/badge256.png AppDir/quendudock.png
   sed 's/^Icon=.*/Icon=quendudock/' "$id.desktop" > AppDir/quendudock.desktop
@@ -41,51 +51,19 @@ if [[ $platform == linux ]]; then
   fetch "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-$arch.AppImage" appimagetool "$tool"
   fetch "https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-$arch" runtime "$runtime"
   fetch "https://github.com/denoland/deno/releases/download/v2.9.10/deno-$arch-unknown-linux-gnu.zip" deno.zip "$deno"
-else
-  ditto -x -k electron.zip bundle
-  mv bundle/Electron.app QuenduDock.app
-  root=QuenduDock.app/Contents
-  resources="$root/Resources"
-  mkdir badge.iconset
-  for size in 16 32 128 256; do
-    cp "../assets/badge$size.png" "badge.iconset/icon_${size}x$size.png"
-  done
-  iconutil -c icns badge.iconset
-  cp badge.icns "$resources/electron.icns"
-  cp bundle/LICENSE "$resources/Electron-LICENSE"
-  cp bundle/LICENSES.chromium.html "$resources/"
-  plutil -replace CFBundleName -string QuenduDock "$root/Info.plist"
-  plutil -replace CFBundleDisplayName -string QuenduDock "$root/Info.plist"
-  plutil -replace CFBundleIdentifier -string "$id" "$root/Info.plist"
-  plutil -replace CFBundleShortVersionString -string 0.2.0 "$root/Info.plist"
-  plutil -replace CFBundleVersion -string 2 "$root/Info.plist"
-  plutil -replace CFBundleIconFile -string electron.icns "$root/Info.plist"
-fi
-mkdir -p "$resources/app" "$resources/tools"
-rm -f "$resources/default_app.asar"
-cp index.html style.css ui.js main.cjs preload.cjs package.json icon.png ../assets/{lake,icons}.png "$resources/app/"
-cp ../LICENSE ../Third-party.txt README.md OFL.txt "$resources/app/"
-install -m755 ../target/release/quendudock "$resources/tools/engine"
-if [[ $platform == darwin ]]; then
-  codesign --force --deep --sign - QuenduDock.app
-  codesign --verify --deep --strict QuenduDock.app
-  QD_TEST=1 python3 -c 'import subprocess;subprocess.run(["QuenduDock.app/Contents/MacOS/Electron"],timeout=60,check=True)'
-  mkdir release-mac
-  mv QuenduDock.app release-mac/
-  cp README.md release-mac/
-  ditto -c -k release-mac "$dest/QuenduDock-macOS-$arch.zip"
-else
-  install -m755 ../test-tools/yt-dlp "$resources/tools/"
-  unzip -q deno.zip -d "$resources/tools"
-  cp *-LICENSE "$resources/tools/"
+  unzip -q deno.zip -d AppDir/usr/bin
   chmod +x appimagetool runtime
   image="$dest/QuenduDock-$arch.AppImage"
   ARCH="$arch" ./appimagetool --appimage-extract-and-run --runtime-file runtime AppDir "$image"
   chmod +x "$image"
-  # GitHub Ubuntu restricts user namespaces. Only this offline test invocation on a disposable runner uses the flag.
-  QD_TEST=1 timeout 60s dbus-run-session -- xvfb-run -a "$image" --appimage-extract-and-run --disable-gpu --no-sandbox
+  QD_SMOKE=1 QD_CAPTURE="$screen" timeout 60s dbus-run-session -- xvfb-run -a "$image" --appimage-extract-and-run
+  flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+  flatpak install --noninteractive --user flathub org.freedesktop.Platform//25.08 org.freedesktop.Sdk//25.08
   flatpak-builder --disable-rofiles-fuse --user --repo=repo build flatpak.yml
   flatpak build-bundle --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo repo "$dest/QuenduDock-$arch.flatpak" "$id"
   flatpak install --user --noninteractive "$dest/QuenduDock-$arch.flatpak"
-  timeout 60s dbus-run-session -- xvfb-run -a flatpak run --env=QD_TEST=1 "$id" --disable-gpu
+  flatpak run --command=sh "$id" -ec 'yt-dlp --version; deno --version; ffprobe -version; ffmpeg -hide_banner -encoders | grep libx264'
+  timeout 60s dbus-run-session -- xvfb-run -a flatpak run --env=QD_SMOKE=1 "$id"
 fi
+test -s "$screen"
+ls -lh "$dest"

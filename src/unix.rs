@@ -1,7 +1,6 @@
-// The desktop process owns file dialogs. Commands arrive only on its private stdin.
-use std::io::Write;
-fn notify(e: Event) {
-    let _ = writeln!(std::io::stdout().lock(), "{e}");
+static UI_EVENTS:std::sync::OnceLock<std::sync::mpsc::Sender<Value>>=std::sync::OnceLock::new();
+fn notify(e:Event){
+    if let Some(tx)=UI_EVENTS.get(){let _=tx.send(e);}
 }
 fn commit_file(src: &Path, dst: &Path) -> bool {
     // Same filesystem in the normal case. Portals and removable media may disallow links.
@@ -100,31 +99,30 @@ fn run_request(v: Value) -> R<Value> {
         _ => Err("Unknown operation".into()),
     }
 }
-fn main() {
-    let scratch = tempfile::tempdir().expect("temporary folder");
+fn main(){
+    let home=PathBuf::from(std::env::var_os("HOME").expect("home directory"));
+    let mut paths=vec![PathBuf::from("/opt/homebrew/bin"),PathBuf::from("/usr/local/bin"),home.join(".local/bin")];
+    paths.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).filter(|p|p.is_absolute()));
+    if let Ok(p)=std::env::join_paths(paths){std::env::set_var("PATH",p)}
+    let mut data=if cfg!(target_os="macos"){home.join("Library/Application Support/QuenduDock")}else{
+        std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).unwrap_or_else(||home.join(".config")).join("QuenduDock")
+    };
+    let scratch=tempfile::tempdir().expect("temporary folder");
     TMP.set(scratch.path().to_owned()).unwrap();
-    notify(json!({"temp":temp()}));
-    let mut worker: Option<thread::JoinHandle<()>> = None;
-    for line in std::io::stdin().lock().lines().map_while(Result::ok) {
-        let Ok(v) = serde_json::from_str::<Value>(&line) else {
-            continue;
-        };
-        if v["op"] == "cancel" {
-            CANCEL.store(true, SeqCst);
-            continue;
+    let mut dest=home.join("Downloads");
+    if cfg!(target_os="linux"){
+        if let Ok(p)=Command::new("xdg-user-dir").arg("DOWNLOAD").output(){
+            let d=PathBuf::from(String::from_utf8_lossy(&p.stdout).trim());
+            if d.is_absolute()&&d!=home{dest=d;}
         }
-        if let Some(previous) = worker.take() {
-            let _ = previous.join();
-        }
-        CANCEL.store(false, SeqCst);
-        worker = Some(thread::spawn(move || {
-            let mut out = run_request(v).unwrap_or_else(|e| json!({"error":e}));
-            out["done"] = json!(true);
-            notify(out);
-        }));
     }
-    CANCEL.store(true, SeqCst);
-    if let Some(w) = worker {
-        let _ = w.join();
-    }
+    if std::env::var_os("QD_SMOKE").is_some(){data=temp().join("settings");dest=temp();}
+    std::env::set_var("QD_DATA",&data);
+    let (send,receive)=std::sync::mpsc::channel();
+    UI_EVENTS.set(send.clone()).unwrap();
+    let engine=quendu_ui::Engine{
+        task:run_request,cancel:|b|CANCEL.store(b,SeqCst),time,channel:transcripts::channel,valid:|s|url(s).is_some(),
+        receive,send,temp:temp(),data,destination:dest.join("QuenduDock")
+    };
+    quendu_ui::launch(engine).expect("Could not start the desktop window");
 }

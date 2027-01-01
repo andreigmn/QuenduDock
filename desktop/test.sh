@@ -19,11 +19,12 @@ chmod +x test-tools/yt-dlp
 export PATH="$PWD/test-tools:$PATH"
 export QD_FFMPEG=$(command -v ffmpeg)
 export QD_VIDEO="$PWD/test-tools/fixture.mp4" QD_DEST="$PWD/test-tools/out"
-ffmpeg -v error -f lavfi -i testsrc2=size=1280x720:rate=24:duration=5 -c:v libx264 -preset ultrafast -crf 0 -threads 3 "$QD_VIDEO"
+ffmpeg -v error -f lavfi -i testsrc2=size=1280x720:rate=24:duration=5 -f lavfi -i sine=frequency=440:duration=5 -c:a aac -c:v libx264 -preset ultrafast -crf 0 -threads 3 "$QD_VIDEO"
 # The compression test requires a 19 MB input even with highly efficient encoders.
 python3 -c 'import os; f=open(os.environ["QD_VIDEO"],"ab"); f.write(bytes(max(0,20000000-f.tell())))'
+cargo test --release --locked -p quendu-ui native_preview -- --ignored
 for test in manual_cancel_resume preview_frames export_audio_tracks compression_limit partial_quality; do
-  cargo test --locked "$test" -- --ignored --nocapture > "$test.log" 2>&1 || { tail -40 "$test.log"; exit 1; }
+  cargo test --release --locked "$test" -- --ignored --nocapture > "$test.log" 2>&1 || { tail -40 "$test.log"; exit 1; }
   grep '1 passed' "$test.log"
   grep 'ms: requested' "$test.log" || true
 done

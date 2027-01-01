@@ -30,7 +30,7 @@ jobs:
           jq -e --arg repo "$GH_REPO" '.conclusion=="success" and .head_repository.full_name==$repo and .path==".github/workflows/desktop.yml" and (.event=="push" or .event=="workflow_dispatch")' <<<"$info"
           sha=$(jq -r '.head_sha' <<<"$info")
           gh api "repos/$GH_REPO/compare/$sha...$GITHUB_SHA" --jq .status | grep -Ex 'ahead|identical'
-          gh api "repos/$GH_REPO/contents/desktop/package.json?ref=$sha" --jq .content | base64 -d | jq -e --arg v "$VERSION" '.version==$v'
+          gh api "repos/$GH_REPO/contents/desktop/Cargo.toml?ref=$sha" --jq .content | base64 -d | grep -Fx "version = \"$VERSION\""
           gh run download "$RUN" --pattern 'desktop-*' --dir packages
           mkdir stage
           for name in QuenduDock-{x86_64,aarch64}.{flatpak,AppImage} QuenduDock-macOS-{arm64,x86_64}.zip; do
