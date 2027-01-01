@@ -2,8 +2,8 @@ name: Desktop preview
 on:
   workflow_dispatch:
   push:
-    branches: [desktop-preview]
-    paths: ['desktop/**', '.github/workflows/desktop.yml']
+    branches: [desktop-02]
+    paths: ['src/**', 'desktop/**', '.github/workflows/desktop.yml']
 permissions:
   contents: read
 jobs:
@@ -20,17 +20,8 @@ jobs:
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y flatpak flatpak-builder
+          sudo apt-get install -y flatpak flatpak-builder xvfb ffmpeg libgtk-3-0t64 libnss3 libasound2t64
           flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
-          flatpak install --noninteractive --user flathub org.freedesktop.Platform//25.08 org.freedesktop.Sdk//25.08
-          flatpak run --command=sh org.freedesktop.Platform//25.08 -c 'which ffmpeg ffprobe python3 xdg-open; ffmpeg -hide_banner -encoders | grep mp3'
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
-        with:
-          go-version-file: desktop/go.mod
-          cache: false
-      - run: bash desktop/build.sh
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: desktop-${{ matrix.os }}
-          path: dist/release/*
-          if-no-files-found: error
+          flatpak install --noninteractive --user flathub org.freedesktop.Platform//25.08 org.freedesktop.Sdk//25.08 org.electronjs.Electron2.BaseApp//25.08
+          flatpak run --command=sh org.freedesktop.Platform//25.08 -c 'which ffmpeg ffprobe python3 curl; ffmpeg -hide_banner -encoders | grep -E "264|mp3"; ffmpeg -hide_banner -h protocol=http | grep request || true'
+      - run: cargo test --locked

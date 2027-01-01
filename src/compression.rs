@@ -1,9 +1,13 @@
 use super::*;
+#[cfg(windows)]
 use std::os::windows::ffi::OsStringExt;
+#[cfg(windows)]
 use windows_sys::Win32::UI::Controls::Dialogs::*;
 
+#[cfg(windows)]
 thread_local! { static SOURCE: RefCell<Option<PathBuf>> = const { RefCell::new(None) }; }
 
+#[cfg(windows)]
 pub fn pick() {
     let mut buf = vec![0u16; 32768];
     let filter = wide("Video files\0*.mp4;*.mov;*.mkv;*.webm;*.avi;*.m4v;*.wmv;*.mts;*.m2ts\0");
@@ -27,6 +31,7 @@ pub fn pick() {
     );
     SOURCE.set(Some(path))
 }
+#[cfg(windows)]
 pub fn selected() -> Option<PathBuf> {
     SOURCE.with_borrow(Clone::clone)
 }
@@ -52,7 +57,7 @@ pub fn run(input: &Path, dir: &Path, mb: u64, mode: &str) -> R<String> {
     let ff = Tools::locate(true, true)?.ff;
     let mut raw = String::new();
     execute(
-        command(&ff.with_file_name("ffprobe.exe"))
+        command(&ff.with_file_name(PROBE))
             .args([
                 "-v",
                 "error",
@@ -108,6 +113,7 @@ pub fn run(input: &Path, dir: &Path, mb: u64, mode: &str) -> R<String> {
             {
                 notify(json!({"encoding":true,"seconds":seconds,"retry":attempt}));
                 let mut c = command(&ff);
+#[cfg(windows)]
                 if mode == "eco" {
                     c.creation_flags(
                         0x08000000
@@ -155,12 +161,7 @@ pub fn run(input: &Path, dir: &Path, mb: u64, mode: &str) -> R<String> {
                 };
                 let name = format!("{stem} - compressed{suffix}.mp4");
                 let dest = dir.join(&name);
-                if unsafe {
-                    MoveFileWLocal(
-                        wide(&file.to_string_lossy()).as_ptr(),
-                        wide(&dest.to_string_lossy()).as_ptr(),
-                    )
-                } != 0
+                if commit_file(&file, &dest)
                 {
                     #[cfg(not(test))]
                     remember(dir, &format!("Saved  •  {name}"));

@@ -152,6 +152,9 @@ fn word(file: &mut fs::File, body: &str) -> R<()> {
 fn pdf(file: &mut fs::File, body: &str) -> R<()> {
     use printpdf::{Mm, PdfDocument};
     let (doc, p, l) = PdfDocument::new("Transcript", Mm(210.), Mm(297.), "Captions");
+    #[cfg(unix)]
+    let font=doc.add_external_font(std::io::Cursor::new(include_bytes!("../desktop/RobotoMono.ttf").as_slice())).map_err(err)?;
+    #[cfg(windows)]
     let font = doc
         .add_external_font(fs::File::open(r"C:\Windows\Fonts\consola.ttf").map_err(err)?)
         .map_err(err)?;
@@ -351,7 +354,7 @@ pub fn photo(s: &str) -> Option<String> {
 fn get(url: &str, out: &Path) -> R<String> {
     let mut final_url = String::new();
     execute(
-        command(Path::new(r"C:\Windows\System32\curl.exe"))
+        command(Path::new(CURL))
             .args([
                 "-q",
                 "-fsSL",

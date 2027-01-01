@@ -77,7 +77,7 @@ impl FrameSource {
         // HLS uses time-indexed fragments. For ordinary URLs require a genuine
         // partial response before opening the stream, even at timestamp zero.
         if !self.hls {
-            let mut probe = command(Path::new(r"C:\Windows\System32\curl.exe"));
+            let mut probe = command(Path::new(CURL));
             probe.args([
                 "-q",
                 "-gsSL",
@@ -90,7 +90,7 @@ impl FrameSource {
                 "--max-filesize",
                 "1",
                 "-o",
-                "NUL",
+                if cfg!(windows){"NUL"}else{"/dev/null"},
                 "-w",
                 "%{http_code}",
             ]);

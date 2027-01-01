@@ -39,7 +39,7 @@ fn temp() -> PathBuf {
     TMP.get().unwrap().clone()
 }
 fn history_file() -> PathBuf {
-    PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default())
+    PathBuf::from(std::env::var_os(if cfg!(windows){"LOCALAPPDATA"}else{"QD_DATA"}).unwrap_or_default())
         .join(DATA_DIR).join("history.json")
 }
 fn history() -> Vec<PathBuf> {
@@ -136,7 +136,7 @@ fn task(v: Value, base: PathBuf) -> R<Value> {
         let _ = fs::remove_file(temp().join("preview.mp4"));
         let cover = i.poster.starts_with("https://")
             && execute(
-                command(Path::new(r"C:\Windows\System32\curl.exe"))
+                command(Path::new(CURL))
                     .args([
                         "-q",
                         "-fsSL",
@@ -234,6 +234,7 @@ fn task(v: Value, base: PathBuf) -> R<Value> {
     remember(&dir, &result);
     Ok(json!({"message":result}))
 }
+#[cfg(windows)]
 fn handle(v: Value) {
     let op = v["op"].as_str().unwrap_or("");
     let base = DIR.with_borrow(Clone::clone);
@@ -336,7 +337,9 @@ fn handle(v: Value) {
         _ => {}
     }
 }
+#[cfg(windows)]
 include!("native.rs");
+#[cfg(windows)]
 unsafe fn run_ui(w: HWND) -> R<()> {
     let path = std::env::temp_dir().join(format!(
         "QuenduDock-{}-{}",
@@ -412,7 +415,7 @@ fn live_tiktok_download() {
         .find(|p| p.extension() == Some("mp4".as_ref()))
         .unwrap();
     let tools = Tools::find(true).unwrap();
-    let check = command(&tools.ff.with_file_name("ffprobe.exe"))
+    let check = command(&tools.ff.with_file_name(PROBE))
         .args([
             "-v",
             "error",

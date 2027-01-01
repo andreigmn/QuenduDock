@@ -1,8 +1,11 @@
-#![windows_subsystem = "windows"]
+#![cfg_attr(windows,windows_subsystem = "windows")]
+#[cfg(unix)]
+include!("unix.rs");
 mod compression;
 mod exports;
 mod transcripts;
 #[cfg(not(any(feature = "store", feature = "private")))]
+#[cfg(windows)]
 mod update;
 #[cfg(any(feature = "store", feature = "private"))]
 mod update {
@@ -14,23 +17,28 @@ mod update {
 const DATA_DIR: &str = "QuenduDock.Store";
 #[cfg(not(feature = "store"))]
 const DATA_DIR: &str = "QuenduDock";
+#[cfg(windows)]
+use std::os::windows::{io::AsRawHandle, process::CommandExt};
 use std::{
     cell::{Cell, RefCell},
     fs,
     io::{BufRead, BufReader, Read},
-    os::windows::{io::AsRawHandle, process::CommandExt},
+
     path::{Path, PathBuf},
     process::{Command, Stdio},
     ptr::{null, null_mut},
     sync::atomic::{AtomicBool, AtomicIsize, Ordering::SeqCst},
     thread,
 };
+#[cfg(windows)]
 use windows_sys::Win32::{
     Foundation::*,
     Graphics::Gdi::*,
     System::{Com::*, JobObjects::*, LibraryLoader::*},
     UI::{HiDpi::*, Shell::*, WindowsAndMessaging::*},
 };
+const PROBE:&str=if cfg!(windows){"ffprobe.exe"}else{"ffprobe"};
+const CURL:&str=if cfg!(windows){r"C:\Windows\System32\curl.exe"}else{"curl"};
 type R<T> = Result<T, String>;
 #[derive(Clone)]
 struct Info {
@@ -56,10 +64,13 @@ struct Request {
 }
 type Event = serde_json::Value;
 static CANCEL: AtomicBool = AtomicBool::new(false);
+#[cfg(windows)]
 static WINDOW: AtomicIsize = AtomicIsize::new(0);
 // Keep Rust values in-process. Window messages carry only a wake-up signal.
+#[cfg(windows)]
 static EVENTS: std::sync::Mutex<std::collections::VecDeque<Event>> =
     std::sync::Mutex::new(std::collections::VecDeque::new());
+#[cfg(windows)]
 fn notify(e: Event) {
     let w = WINDOW.load(SeqCst) as HWND;
     if w.is_null() {
@@ -134,7 +145,11 @@ fn clock(t: u64) -> String {
 }
 fn command(path: &Path) -> Command {
     let mut c = Command::new(path);
-    c.creation_flags(0x08000000).stdin(Stdio::null());
+    #[cfg(windows)]
+    c.creation_flags(0x08000000);
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut c,0);
+    c.stdin(Stdio::null());
     c
 }
 fn execute(c: &mut Command, mut line: impl FnMut(&str)) -> R<()> {
@@ -146,6 +161,7 @@ fn execute(c: &mut Command, mut line: impl FnMut(&str)) -> R<()> {
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| format!("Cannot start {} ({e})", c.get_program().to_string_lossy()))?;
+#[cfg(windows)]
     let job = unsafe {
         let j = CreateJobObjectW(null(), null());
         if !j.is_null() && AssignProcessToJobObject(j, child.as_raw_handle()) == 0 {
@@ -195,6 +211,9 @@ fn execute(c: &mut Command, mut line: impl FnMut(&str)) -> R<()> {
     });
     let result = loop {
         if CANCEL.load(SeqCst) {
+            #[cfg(unix)]
+            unsafe { libc::kill(-(child.id() as i32),libc::SIGKILL); }
+            #[cfg(windows)]
             unsafe {
                 if !job.is_null() {
                     TerminateJobObject(job, 1);
@@ -204,6 +223,9 @@ fn execute(c: &mut Command, mut line: impl FnMut(&str)) -> R<()> {
             break child.wait();
         }
         match child.try_wait() {
+            #[cfg(unix)]
+            Ok(None) => thread::sleep(std::time::Duration::from_millis(75)),
+            #[cfg(windows)]
             Ok(None) => unsafe {
                 windows_sys::Win32::System::Threading::WaitForSingleObject(
                     child.as_raw_handle(),
@@ -214,6 +236,7 @@ fn execute(c: &mut Command, mut line: impl FnMut(&str)) -> R<()> {
             Err(e) => break Err(e),
         }
     };
+    #[cfg(windows)]
     unsafe {
         if !job.is_null() {
             CloseHandle(job);
@@ -249,6 +272,7 @@ impl Tools {
     fn find(video: bool) -> R<Self> {
         Self::locate(video, false)
     }
+#[cfg(windows)]
     fn locate(video: bool, local_only: bool) -> R<Self> {
         let local = PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default());
         let root = local.join(DATA_DIR).join("tools-v1");
@@ -262,7 +286,7 @@ impl Tools {
             .flatten()
             .flatten()
             .map(|d| d.path().join(r"bin\ffmpeg.exe"))
-            .find(|p| p.is_file() && p.with_file_name("ffprobe.exe").is_file())
+            .find(|p| p.is_file() && p.with_file_name(PROBE).is_file())
             .unwrap_or_else(|| root.join("ffmpeg.exe"));
         let node = if node.is_file() {
             node
@@ -270,14 +294,14 @@ impl Tools {
             root.join("node.exe")
         };
         if (!local_only && (!yt.is_file() || !node.is_file()))
-            || (video && (!ff.is_file() || !ff.with_file_name("ffprobe.exe").is_file()))
+            || (video && (!ff.is_file() || !ff.with_file_name(PROBE).is_file()))
         {
             #[cfg(feature = "store")]
             {
                 let mut missing = Vec::new();
                 if !local_only && !yt.is_file() { missing.push("yt-dlp from GitHub"); }
                 if !local_only && !node.is_file() { missing.push("Node.js from nodejs.org"); }
-                if video && (!ff.is_file() || !ff.with_file_name("ffprobe.exe").is_file()) {
+                if video && (!ff.is_file() || !ff.with_file_name(PROBE).is_file()) {
                     missing.push("FFmpeg and FFprobe from GitHub");
                 }
                 let prompt = format!("Download and run {}?\n\nQuenduDock needs these tools for this task. It verifies the downloads and keeps the tools on this PC for future use.", missing.join(", "));
@@ -362,7 +386,7 @@ impl Tools {
                         ],
                     )?
                 }
-                if video && (!ff.is_file() || !ff.with_file_name("ffprobe.exe").is_file()) {
+                if video && (!ff.is_file() || !ff.with_file_name(PROBE).is_file()) {
                     fetch("FFmpeg","https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip","b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd",&["ffmpeg-9.1-essentials_build/bin/ffmpeg.exe","ffmpeg-9.1-essentials_build/bin/ffprobe.exe","ffmpeg-9.1-essentials_build/LICENSE"])?
                 }
                 Ok(())
@@ -375,6 +399,7 @@ impl Tools {
         }
         Ok(Self { yt, ff, node })
     }
+#[cfg(windows)]
     fn youtube(&self) -> Command {
         let mut c = command(&self.yt);
         c.args([
@@ -527,7 +552,7 @@ impl Tools {
         });
         let mut codecs = String::new();
         execute(
-            command(&self.ff.with_file_name("ffprobe.exe"))
+            command(&self.ff.with_file_name(PROBE))
                 .args([
                     "-v",
                     "error",
@@ -637,12 +662,7 @@ impl Tools {
             if dest.exists() {
                 continue;
             }
-            if unsafe {
-                MoveFileWLocal(
-                    wide(&tmp.join(format!("result.{ext}")).to_string_lossy()).as_ptr(),
-                    wide(&dest.to_string_lossy()).as_ptr(),
-                )
-            } != 0
+            if commit_file(&tmp.join(format!("result.{ext}")), &dest)
             {
                 return Ok(format!("Saved  •  {file}"));
             }
@@ -653,14 +673,21 @@ impl Tools {
         Err("Choose another folder.".into())
     }
 }
+#[cfg(windows)]
 #[link(name = "kernel32")]
 extern "system" {
     #[link_name = "MoveFileW"]
     fn MoveFileWLocal(src: *const u16, dst: *const u16) -> i32;
 }
+#[cfg(windows)]
+fn commit_file(src:&Path,dst:&Path)->bool {
+    unsafe { MoveFileWLocal(wide(&src.to_string_lossy()).as_ptr(),wide(&dst.to_string_lossy()).as_ptr()) != 0 }
+}
+#[cfg(windows)]
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain([0]).collect()
 }
+#[cfg(windows)]
 unsafe fn browse(w: HWND) {
     let mut b: BROWSEINFOW = std::mem::zeroed();
     let title = wide("Choose a parent folder for downloads");
@@ -679,6 +706,7 @@ unsafe fn browse(w: HWND) {
     }
 }
 include!("desktop.rs");
+#[cfg(windows)]
 fn main() {
     unsafe {
         SetProcessDPIAware();
@@ -850,7 +878,7 @@ fn export_audio_tracks() {
             let saved = tools.export_mp4(&r, &dir, &input).unwrap();
             let name = saved.strip_prefix("Saved  •  ").unwrap();
             assert_eq!(name.ends_with(" - silent.mp4"), silent);
-            let probe = command(&tools.ff.with_file_name("ffprobe.exe"))
+            let probe = command(&tools.ff.with_file_name(PROBE))
                 .args([
                     "-v",
                     "error",

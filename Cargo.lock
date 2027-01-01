@@ -342,6 +342,7 @@ dependencies = [
 name = "quendudock"
 version = "2.8.0"
 dependencies = [
+ "libc",
  "printpdf",
  "serde_json",
  "sha2",
