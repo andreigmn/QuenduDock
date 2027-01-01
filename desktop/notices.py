@@ -6,7 +6,7 @@ import subprocess
 host = next(line.split(": ")[1] for line in subprocess.check_output(
     ["rustc", "-vV"], text=True).splitlines() if line.startswith("host:"))
 metadata = json.loads(subprocess.check_output(
-    ["cargo", "metadata", "--locked", "--format-version", "1", "--filter-platform", host]))
+    ["cargo", "metadata", "--manifest-path", "../Cargo.toml", "--locked", "--format-version", "1", "--filter-platform", host]))
 with Path("Rust-notices.txt").open("w", encoding="utf-8") as output:
     for package in metadata["packages"]:
         if not package["source"]:
