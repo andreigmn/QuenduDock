@@ -5,13 +5,13 @@ fn notify(e: Event) {
 }
 fn commit_file(src: &Path, dst: &Path) -> bool {
     // Same filesystem in the normal case. Portals and removable media may disallow links.
-    if fs::hard_link(src,dst).is_ok() { return true; }
+    if fs::hard_link(src,dst).is_ok() { return fs::remove_file(src).is_ok(); }
     let Ok(mut input)=fs::File::open(src) else{return false};
     let Ok(mut output)=fs::File::create_new(dst) else{return false};
     if std::io::copy(&mut input,&mut output).and_then(|_|output.sync_all()).is_err(){
         let _=fs::remove_file(dst);return false;
     }
-    true
+    fs::remove_file(src).is_ok()
 }
 fn which(name:&str)->Option<PathBuf>{
     std::env::split_paths(&std::env::var_os("PATH")?).filter(|d| d.is_absolute()).map(|d|d.join(name)).find(|p|p.is_file())

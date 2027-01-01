@@ -854,7 +854,7 @@ fn export_audio_tracks() {
             "-f",
             "lavfi",
             "-i",
-            "anullsrc=d=2",
+            "anullsrc", "-t", "2",
             "-c:v",
             "libx264",
             "-c:a",
