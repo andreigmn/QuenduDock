@@ -1,0 +1,34 @@
+app-id: com.quenduhub.QuenduDock
+runtime: org.freedesktop.Platform
+runtime-version: '25.08'
+sdk: org.freedesktop.Sdk
+command: quendudock
+finish-args:
+  - --share=network
+  - --filesystem=xdg-download
+modules:
+  - name: quendudock
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 quendudock /app/bin/quendudock
+      - install -Dm755 yt-dlp /app/bin/yt-dlp
+      - install -Dm755 deno /app/bin/deno
+      - install -Dm644 icon.png /app/share/icons/hicolor/128x128/apps/com.quenduhub.QuenduDock.png
+      - install -Dm644 com.quenduhub.QuenduDock.desktop /app/share/applications/com.quenduhub.QuenduDock.desktop
+      - install -Dm644 -t /app/share/licenses/com.quenduhub.QuenduDock LICENSE GO-LICENSE DENO-LICENSE YTDLP-LICENSE EJS-LICENSE
+    sources:
+      - type: dir
+        path: stage
+      - type: file
+        url: https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp
+        sha256: 64dc23fcd1838b1c085d20b4e60c63add7d8847f93348f58f28dc91ddf9a07cf
+      - type: archive
+        url: https://github.com/denoland/deno/releases/download/v2.9.10/deno-x86_64-unknown-linux-gnu.zip
+        sha256: 8ce63c0f2940d01c56d01c24669876398f2308ace98791f0648e882e09cb2b63
+        strip-components: 0
+        only-arches: [x86_64]
+      - type: archive
+        url: https://github.com/denoland/deno/releases/download/v2.9.10/deno-aarch64-unknown-linux-gnu.zip
+        sha256: 1bd35139f9c0834e9b79d251584109cbe645954262f6378de313dae527d98e2c
+        strip-components: 0
+        only-arches: [aarch64]

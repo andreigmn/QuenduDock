@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=QuenduDock
+Comment=Save video and audio in Downloads
+Icon=com.quenduhub.QuenduDock
+Exec=quendudock
+Categories=AudioVideo;Network;
+Terminal=false

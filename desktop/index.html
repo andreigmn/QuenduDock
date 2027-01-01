@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QuenduDock</title><link rel="icon" href="/icon">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f6ff;color:#122443;font:16px/1.5 system-ui,sans-serif}
+main{width:min(92%,660px);margin:8vh auto}header,footer,.row{display:flex;align-items:center;gap:14px}
+header{margin-bottom:26px}header b{font-size:25px;letter-spacing:-1px}small{color:#4b617e}
+header small{background:#deebff;padding:3px 10px;border-radius:20px;color:#1750bc}
+form{padding:clamp(16px,5vw,36px);border:1px solid #d6e1f4;border-radius:20px;background:white;box-shadow:0 16px 46px #163c8510}
+h1{font-size:30px;margin:0 0 22px;letter-spacing:-1px}label{display:block;font-weight:600;font-size:14px;flex:1;min-width:0}
+input,select,button{font:inherit;color:inherit;border:1px solid #bccde4;border-radius:9px;padding:12px;background:transparent}
+input,select{margin-top:7px;width:100%;font-size:16px;font-weight:400}button{cursor:pointer;font-weight:600}
+.row{margin-top:18px}#save{background:#215ceb;color:white;border:0;width:100%;margin-top:24px}
+button:disabled,select:disabled{opacity:.55;cursor:default}#quit{margin-left:auto;border:0;font-size:14px}
+output{display:block;padding:14px 0 4px;overflow-wrap:anywhere;font-size:15px}
+footer{justify-content:space-between;margin-top:16px}#folder{overflow-wrap:anywhere}#deps{background:#fff0d9;color:#623706;padding:14px;border-radius:10px}
+@media(prefers-color-scheme:dark){body{background:#0d1626;color:#edf4ff;color-scheme:dark}form,option{background:#172439;border-color:#263e61}small{color:#b4c6df}input,select,button{border-color:#506684}}
+</style>
+<main><header><img src="/icon" width="46" alt=""><b>QuenduDock</b><small>Preview</small><button id="quit">Quit</button></header>
+<form><h1>Save a video or audio</h1>
+<p id="deps" hidden></p>
+<label>Video link<input name="link" type="url" required placeholder="Paste a YouTube or TikTok link" autocomplete="off"></label>
+<div class="row"><label>Format<select name="format"><option>MP4</option><option>MP3</option></select></label>
+<label>Max height<select name="quality"><option>Best</option><option value="2160">2160p</option><option value="1080">1080p</option><option value="720">720p</option><option value="480">480p</option></select></label></div>
+<div class="row"><label>Start (seconds)<input name="start" type="number" min="0" max="86400" placeholder="0"></label>
+<label>End (seconds)<input name="end" type="number" min="1" max="86400" placeholder="Full length"></label></div>
+<button id="save">Save MP4</button>
+<output aria-live="polite"></output><small id="folder"></small>
+</form><footer><small>Only save media you have permission to use.</small><small>Local session</small></footer></main>
+<script>
+const $=q=>document.querySelector(q),form=$('form'),f=form.elements,key=location.hash.slice(1)||sessionStorage.key
+sessionStorage.key=key
+history.replaceState(null,'','/')
+let busy=false,closed=false
+function render(){
+ f.quality.disabled=busy||f.format.value==='MP3'
+ $('#save').textContent=busy?'Cancel':'Save '+f.format.value
+ for(const el of [f.link,f.start,f.end,f.format,$('#quit')])el.disabled=busy
+}
+f.format.onchange=render
+async function api(action,data){
+ if(closed)return
+ try{
+ const res=await fetch('/'+action,{method:'POST',headers:{'X-Session':key},body:JSON.stringify(data)})
+ if(!res.ok)throw Error()
+ const s=await res.json()
+ if(closed)return
+ busy=s.Busy
+ render()
+ $('#folder').textContent='Destination · '+s.Folder
+ $('#deps').hidden=!s.Missing
+ $('#deps').textContent='Install '+s.Missing+' and reopen QuenduDock. See the included setup guide.'
+ $('#save').disabled=!!s.Missing
+ $('output').textContent=s.Message
+ if(action==='quit'&&!busy)throw Error()
+ }catch{closed=true;$('#save').disabled=true;$('output').textContent='Session closed. You can close this tab.'}
+}
+form.onsubmit=e=>{e.preventDefault();api(busy?'cancel':'start',{Link:f.link.value.trim(),Format:f.format.value,Quality:f.quality.value,Start:+f.start.value,End:+f.end.value})}
+$('#quit').onclick=()=>api('quit')
+api('status')
+setInterval(()=>api('status'),3000)
+</script></html>
