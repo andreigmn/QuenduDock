@@ -70,7 +70,12 @@ else
   flatpak build-bundle --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo repo "$dest/QuenduDock-$arch.flatpak" "$id"
   flatpak install --user --noninteractive "$dest/QuenduDock-$arch.flatpak"
   flatpak run --command=sh "$id" -ec 'yt-dlp --version; deno --version; ffprobe -version; ffmpeg -hide_banner -encoders | grep libx264'
-  timeout 60s dbus-run-session -- xvfb-run -a flatpak run --env=QD_SMOKE=1 "$id"
+  # Use the runner's existing document portal and the runtime's X11 libraries.
+  if ! timeout 60s xvfb-run -a flatpak run --env=QD_SMOKE=1 "$id"; then
+    timeout 90s xvfb-run -a flatpak run --devel --command=gdb --env=QD_SMOKE=1 "$id" \
+      -batch -ex run -ex bt --args /app/bin/quendudock || true
+    exit 1
+  fi
 fi
 test -s "$screen"
 ls -lh "$dest"
