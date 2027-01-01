@@ -8,7 +8,7 @@ Run the included **QuenduDock.exe**. The Rust interface uses Win32, GDI+ and Win
 
 Save YouTube videos, Shorts and public TikTok videos as MP4, silent MP4 or MP3 files. Choose a resolution, set optional trim times, and save the result on your PC.
 
-**Windows 10 or 11 x64** · **Rust and Win32** · **MIT license**
+**Windows 10 or 11 x64** · **Rust and Win32** · **[MIT code](LICENSE)** · **[Brand policy](BRANDING.md)**
 
 ## Local compression and appearance
 
@@ -89,7 +89,7 @@ The build produces an unsigned `QuenduDock.exe` in the project root. The build s
 
 ## License and dependencies
 
-The original QuenduDock code and artwork are released under the [MIT license](LICENSE). Third-party software retains its own licenses. The external tools are downloaded separately from [yt-dlp](https://github.com/yt-dlp/yt-dlp/releases/tag/2026.12.12), [Node.js](https://nodejs.org/dist/v26.14.0/) and [Gyan's FFmpeg builds](https://github.com/GyanD/codexffmpeg/releases/tag/9.1).
+You may use the [MIT-licensed code](LICENSE) to build and sell your own app. Give it a distinct name and visual identity. See the [brand policy and fork checklist](BRANDING.md) for artwork rights, attribution and rebranding. Third-party software retains its own licenses. The external tools are downloaded separately from [yt-dlp](https://github.com/yt-dlp/yt-dlp/releases/tag/2026.12.12), [Node.js](https://nodejs.org/dist/v26.14.0/) and [Gyan's FFmpeg builds](https://github.com/GyanD/codexffmpeg/releases/tag/9.1).
 
 ## Publishing an update
 
