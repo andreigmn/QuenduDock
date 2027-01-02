@@ -67,10 +67,12 @@ const END: usize = 2;
 const MB: usize = 3;
 const LINKS: usize = 4;
 const COUNT: usize = 5;
-const EDIT_COUNT: usize = 6;
+const SEARCH: usize = 6;
+const EDIT_COUNT: usize = 7;
 const LOOKUP: usize = 1;
 const PLAYBACK: usize = 2;
 const RELEASE: usize = 3;
+const MOTION_TIMER: usize = 4;
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
 enum Act {
     #[default]
@@ -117,6 +119,11 @@ enum Act {
     Updates,
     CheckUpdates,
     Discord,
+    Support,
+    Github,
+    Kofi,
+    Trim,
+    Motion,
     Offer,
     Install,
     Option(usize),
@@ -168,6 +175,11 @@ struct Ui {
     scope: usize,
     jobs: Vec<(u64,u64)>,
     collapsed: bool,
+    navigation: Option<Picture>,
+    trimming: bool,
+    reduced: bool,
+    transition: Option<std::time::Instant>,
+    highlighted: Option<std::time::Instant>,
     history: Vec<PathBuf>,
     page: usize,
     pending: Vec<String>,
@@ -213,6 +225,14 @@ fn system_dark() -> bool {
             && value == 0
     }
 }
+// Preserve the original index. Reveal must target the underlying history item.
+fn matching_files<'a>(files: &'a [PathBuf], query: &str) -> Vec<(usize, &'a PathBuf)> {
+    let query = query.trim().to_lowercase();
+    files.iter().enumerate().filter(|(_, file)| {
+        query.is_empty() || file.file_name().unwrap_or_default()
+            .to_string_lossy().to_lowercase().contains(&query)
+    }).collect()
+}
 fn theme_file() -> PathBuf {
     history_file().with_file_name("appearance.txt")
 }
@@ -252,7 +272,7 @@ impl Ui {
                 break;
             }
         }
-        let color = rgb(if self.dark { 0x182437 } else { 0xffffff });
+        let color = rgb(if self.dark { 0x1a1c23 } else { 0xffffff });
         DwmSetWindowAttribute(self.w, 35, (&color as *const u32).cast(), 4);
         for e in self.edits {
             InvalidateRect(e, null(), 1);
@@ -625,6 +645,11 @@ impl Ui {
         SendMessageW(field, windows_sys::Win32::UI::Controls::EM_SETSEL, 0, -1);
     }
 
+    unsafe fn animate(&mut self) {
+        if self.reduced { return; }
+        self.transition = Some(std::time::Instant::now());
+        SetTimer(self.w, MOTION_TIMER, 16, None);
+    }
     unsafe fn activate(&mut self, a: Act) {
         if BUSY.get()
             && !matches!(
@@ -634,6 +659,7 @@ impl Ui {
                     | A::Theme
                     | A::Option(_)
                     | A::Settings
+                    | A::Motion
                     | A::Updates
                     | A::CheckUpdates
                     | A::Discord
@@ -678,6 +704,7 @@ impl Ui {
                     }
                 }
                 self.tab = t;
+                self.animate();
                 self.msg.clear();
                 if t != 2 {
                     self.set(LINK, &self.link[t]);
@@ -686,7 +713,20 @@ impl Ui {
                     }
                 }
             }
-            A::Sidebar => self.collapsed = !self.collapsed,
+            A::Sidebar => {self.collapsed = !self.collapsed; self.animate();},
+            A::Trim => {
+                self.trimming = !self.trimming;
+                if !self.trimming && self.len>0 { self.activate(A::Reset); }
+                self.animate();
+            }
+            A::Motion => {
+                self.reduced = !self.reduced;
+                let path = theme_file().with_file_name("reduce-motion.txt");
+                let _ = fs::create_dir_all(path.parent().unwrap());
+                let _ = fs::write(path, if self.reduced { "on" } else { "off" });
+            }
+            A::Kofi => handle(json!({"op":"kofi"})),
+            A::Github => handle(json!({"op":"github"})),
             A::Scope | A::Theme | A::Quality | A::Format | A::BatchFormat => {
                 if let Some((r, _)) = self.hits.iter().find(|h| h.1 == a) {
                     self.anchor = *r;
@@ -716,8 +756,10 @@ impl Ui {
                 A::BatchFormat if i < 3 => self.batch_format = i,
                 _ => {}
             },
-            A::Settings | A::Batch | A::History => {
+            A::Settings | A::Support | A::Batch | A::History => {
+                if a==A::History {self.page=0;}
                 self.dialog = a;
+                self.animate();
                 self.note.clear();
                 self.focus = A::Close;
                 self.pause();
@@ -938,6 +980,7 @@ impl Ui {
                 self.activate(self.focus)
             }
             13 if !self.full
+                && edit != Some(SEARCH)
                 && edit != Some(LINKS)
                 && self.dialog == A::None
                 && self.menu == A::None
@@ -1074,9 +1117,9 @@ unsafe extern "system" fn procwin(w: HWND, m: u32, a: usize, b: isize) -> isize 
         WM_CTLCOLOREDIT | WM_CTLCOLORSTATIC => {
             let dc = a as HDC;
             let dark = NIGHT.get();
-            let bg = rgb(if dark { 0x182437 } else { 0xffffff });
+            let bg = rgb(if dark { 0x1a1c23 } else { 0xffffff });
             SetBkColor(dc, bg);
-            SetTextColor(dc, rgb(if dark { 0xedf3ff } else { 0x172e54 }));
+            SetTextColor(dc, rgb(if dark { 0xf6f7fb } else { 0x172038 }));
             SetDCBrushColor(dc, bg);
             return GetStockObject(DC_BRUSH) as isize;
         }
@@ -1124,7 +1167,7 @@ unsafe extern "system" fn procwin(w: HWND, m: u32, a: usize, b: isize) -> isize 
                 with_ui(|u| {
                     let i = id - 100;
                     if code == EN_CHANGE as usize && !BUSY.get() {
-                        if i == LINK {
+                        if i == SEARCH {u.page=0;} else if i == LINK {
                             u.changed();
                         } else if i == START && u.tab == 1 {
                             u.offset = 0;
@@ -1176,6 +1219,10 @@ unsafe extern "system" fn procwin(w: HWND, m: u32, a: usize, b: isize) -> isize 
                 if m == WM_LBUTTONUP && u.drag == A::None {
                     return;
                 }
+                if act != u.hover && !u.reduced && u.drag == A::None {
+                    u.highlighted = Some(std::time::Instant::now());
+                    SetTimer(u.w, MOTION_TIMER, 16, None);
+                }
                 u.hover = act;
                 if m == WM_LBUTTONDOWN {
                     if matches!(GetFocus(),e if e==u.edits[START]||e==u.edits[END])
@@ -1217,6 +1264,13 @@ unsafe extern "system" fn procwin(w: HWND, m: u32, a: usize, b: isize) -> isize 
         WM_TIMER => {
             with_ui(|u| {
                 match a {
+                    MOTION_TIMER => {
+                        if u.reduced || (u.transition.is_none_or(|t| t.elapsed().as_millis() >= 230) && u.highlighted.is_none_or(|t|t.elapsed().as_millis()>=155)) {
+                            KillTimer(w,MOTION_TIMER);
+                            u.transition = None;
+                            u.highlighted = None;
+                        }
+                    }
                     LOOKUP => {
                         KillTimer(w, LOOKUP);
                         if u.tab == 0
@@ -1271,7 +1325,17 @@ unsafe fn native_loop(w: HWND) -> R<()> {
     if GdiplusStartup(&mut token, &init, null_mut()) != 0 {
         return Err("Windows graphics initialization failed.".into());
     }
+    // Register the bundled typeface for this process only.
+    for font_bytes in [include_bytes!("../assets/Inter-Regular.ttf").as_slice(),include_bytes!("../assets/Inter-SemiBold.ttf").as_slice()] {
+        let mut count=0;
+        AddFontMemResourceEx(font_bytes.as_ptr().cast(),font_bytes.len() as u32,null_mut(),&mut count);
+    }
+    let mut effects=1i32;
+    SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION,0,(&mut effects as *mut i32).cast(),0);
     let mut u = Ui {
+        reduced: fs::read_to_string(theme_file().with_file_name("reduce-motion.txt")).map(|v|v=="on").unwrap_or(effects==0),
+        collapsed: true,
+        navigation: Some(Picture::load(include_bytes!("../assets/navigation.png"))),
         w,
         history: history(),
         mode: 1,
@@ -1382,6 +1446,22 @@ mod native_tests {
         }
         assert_eq!(upload_count(0,"37"), Some(10));
         assert_eq!(upload_count(SCOPES.len()-1,"37"), Some(0));
+    }
+
+    #[test]
+    fn history_filter_keeps_original_indices() {
+        let paths = [PathBuf::from("a.png"), PathBuf::from("B.MP4"), PathBuf::from("c.mp4")];
+        assert_eq!(matching_files(&paths, " .mp4 "), vec![(1, &paths[1]), (2, &paths[2])]);
+        assert!(matching_files(&paths, "missing").is_empty());
+        assert_eq!(matching_files(&paths, "").len(), paths.len());
+    }
+
+    #[test]
+    fn disabling_trim_restores_the_whole_video() {
+        let mut ui = Ui { reduced: true, trimming: true, len: 20_000, lo: 600, hi: 3_000, ..Default::default() };
+        unsafe {ui.activate(A::Trim);}
+        assert!(!ui.trimming);
+        assert_eq!((ui.lo,ui.hi),(0,20_000));
     }
 
     #[test]

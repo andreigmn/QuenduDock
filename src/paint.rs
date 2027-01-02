@@ -51,7 +51,7 @@ pub unsafe fn font(size: i32, bold: bool) -> HFONT {
         0,
         5,
         0,
-        wide("Segoe UI").as_ptr(),
+        wide("Inter").as_ptr(),
     )
 }
 pub struct Canvas {
@@ -128,73 +128,6 @@ impl Canvas {
         GdipFillPath(self.g, b as _, path);
         GdipDeleteBrush(b as _);
         GdipDeletePath(path);
-    }
-    pub unsafe fn discord(&self, a: Area, hover: bool) {
-        let rect = self.rect(a);
-        let mut gradient = null_mut();
-        let start = PointF {
-            X: rect.left as f32,
-            Y: rect.top as f32,
-        };
-        let end = PointF {
-            X: rect.right as f32,
-            Y: rect.bottom as f32,
-        };
-        let color = if hover { 0xff444de0 } else { 0xff5865f2 };
-        GdipCreateLineBrush(
-            &start,
-            &end,
-            color,
-            if hover { 0xff3926c7 } else { 0xff4934e8 },
-            WrapModeTile,
-            &mut gradient,
-        );
-        let button = self.path(a, 11);
-        GdipFillPath(self.g, gradient as _, button);
-        GdipDeletePath(button);
-        GdipDeleteBrush(gradient as _);
-        let x = (a[0] + 13) as f32;
-        let y = (a[1] + 7) as f32;
-        let points = [
-            (1., 17.),
-            (1.5, 11.),
-            (4., 5.),
-            (9., 3.),
-            (10., 5.),
-            (14., 5.),
-            (15., 3.),
-            (20., 5.),
-            (22.5, 11.),
-            (23., 17.),
-            (18., 20.),
-            (16., 17.),
-            (19., 15.5),
-            (14., 17.),
-            (10., 17.),
-            (5., 15.5),
-            (8., 17.),
-            (6., 20.),
-        ]
-        .map(|(i, j)| PointF {
-            X: (x + i) * self.scale,
-            Y: (y + j) * self.scale,
-        });
-        let mut brush = null_mut();
-        GdipCreateSolidFill(0xffffffff, &mut brush);
-        GdipFillPolygon(self.g, brush as _, points.as_ptr(), points.len() as i32, 0);
-        GdipDeleteBrush(brush as _);
-        GdipCreateSolidFill(color, &mut brush);
-        for i in [6.5, 13.5] {
-            GdipFillEllipse(
-                self.g,
-                brush as _,
-                (x + i) * self.scale,
-                (y + 9.) * self.scale,
-                4. * self.scale,
-                5. * self.scale,
-            );
-        }
-        GdipDeleteBrush(brush as _);
     }
     unsafe fn cached_font(&mut self, size: i32, bold: bool) -> HFONT {
         let n = px(size, self.scale);

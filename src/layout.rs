@@ -5,13 +5,13 @@ impl Ui {
         let (w,h) = (self.width - if sidebar {272} else {0}, self.height);
         let (bg, panel, fg, dim, line, soft, accent, active, blue, disabled) = if c.dark {
             (
-                0x0e1625, 0x182437, 0xedf3ff, 0xb9c9e2, 0x455b7b, 0x243653, 0x9fc4ff, 0x344f7b,
-                0x285ddb, 0x869ab7,
+                0x101115, 0x1a1c23, 0xf6f7fb, 0xadb1bf, 0x343740, 0x22252e, 0x99b6ff, 0x222e49,
+                0x3868ea, 0x999faf,
             )
         } else {
             (
-                0xf6f9ff, 0xffffff, 0x172e54, 0x556989, 0xc7d7f4, 0xeaf1ff, 0x1854cf, 0xdae7ff,
-                0x245ff0, 0x8192ac,
+                0xfafbfe, 0xffffff, 0x172038, 0x56617a, 0xd7deec, 0xedf1fa, 0x255ad1, 0xdfe9ff,
+                0x3868ea, 0x8192ac,
             )
         };
         let white = 0xffffff;
@@ -45,6 +45,14 @@ impl Ui {
                 }
             }};
         }
+        let hover_progress = self.highlighted.map_or(1.,|start| (start.elapsed().as_secs_f32()/0.15).min(1.));
+        let blend = |from:u32,to:u32| {
+            let channel = |shift:u32| {
+                let v=((from>>shift)&255) as f32;
+                (v+(((to>>shift)&255) as f32-v)*hover_progress).round() as u32
+            };
+            (channel(16)<<16)|(channel(8)<<8)|channel(0)
+        };
         macro_rules! button {
             ($a:expr,$r:expr,$s:expr,$col:expr,$fill:expr,$ico:expr) => {{
                 let act = $a;
@@ -54,9 +62,9 @@ impl Ui {
                 let color = if act == A::None { disabled } else { $col };
                 let fill = if act != A::None && self.hover == act {
                     if $fill == blue {
-                        0x184ac2
+                        blend(blue,0x477afa)
                     } else {
-                        active
+                        blend(if $fill==0 {bg} else {$fill},active)
                     }
                 } else {
                     $fill
@@ -65,7 +73,7 @@ impl Ui {
                     c.fill(r, 9, fill);
                 }
                 let i: i32 = $ico;
-                let size = if d >= 45 { 15 } else { 13 };
+                let size = if d >= 45 { 15 } else if b<100 && label.len()>10 {12} else { 13 };
                 let mut box_text = r;
                 let mut align = DT_CENTER;
                 if i >= 0 {
@@ -175,91 +183,54 @@ impl Ui {
             }};
         }
         c.fill([0, 0, w + 2, h + 2], 0, bg);
-        let margin = (w * 4 / 100).max((w - 1030) / 2);
-        let width = w - margin * 2;
-        let right = w - margin;
-        let left = (width - 29) * 6 / 11;
-        let x = margin + left + 29;
-        let b = right - x;
+        let nav = if w>=850 { 182 } else { 58 };
+        let gutter = ((w-nav-1030)/2).max(22);
+        let margin = nav+gutter;
+        let width = w-nav-2*gutter;
+        let right = w-gutter;
+        let left = (width-22)*53/100;
+        let x = margin+left+22;
+        let b = right-x;
+        let ease = self.transition.map_or(0.,|t| (1.-(t.elapsed().as_secs_f32()/0.23).min(1.)).powi(3));
+        let shift = (ease*14.) as i32;
+        let surface=if c.dark {0x16171d} else {0xf0f3f9};
         if !self.full {
-            c.fill([0, 0, w, 121], 0, panel);
-            c.fill([0, 120, w, 1], 0, line);
-            if let Some(logo) = &self.logo {
-                c.picture(logo, [margin, 14, 37, 37], None, false);
+            c.fill([0,0,nav,h],0,surface);
+            c.fill([nav-1,0,1,h],0,line);
+            if let Some(logo)=&self.logo {
+                c.picture(logo,[12,21,34,34],None,false);
             }
-            text!(
-                [margin + 47, 12, 190, 41],
-                "QuenduDock",
-                21,
-                true,
-                accent,
-                0
-            );
-            let discord = [right - 432, 14, 164, 36];
-            c.discord(discord, self.hover == A::Discord);
-            text!(
-                [right - 393, 14, 118, 36],
-                "Join the Discord",
-                14,
-                true,
-                white,
-                DT_CENTER
-            );
-            hit!(A::Discord, discord);
-            button!(
-                if busy { A::None } else { A::Batch },
-                [right - 254, 15, 55, 34],
-                "Batch",
-                accent,
-                0,
-                -1
-            );
-            button!(
-                if dockable { A::Sidebar } else if busy { A::None } else { A::History },
-                [right - 198, 15, 64, 34],
-                "History",
-                accent,
-                if sidebar { active } else { 0 },
-                -1
-            );
-            select!(A::Theme, [right - 131, 15, 94, 34], THEMES[self.theme]);
-            button!(A::Settings, [right - 35, 15, 35, 34], "", accent, 0, 3);
-            c.fill([margin, 62, width, 44], 13, soft);
-            let mut u = w / 2 - 238;
-            for (i, (s, size, ic)) in [
-                ("Video", 92, 1),
-                ("Transcripts", 132, 2),
-                ("Compression", 144, 0),
-                ("Slides", 102, 7),
-            ]
-            .into_iter()
-            .enumerate()
-            {
-                let selected = self.tab == i;
-                button!(
-                    if busy { A::None } else { A::Tab(i) },
-                    [u, 66, size, 36],
-                    s,
-                    if selected && c.dark {
-                        white
-                    } else if selected {
-                        accent
-                    } else {
-                        fg
-                    },
-                    if selected {
-                        if c.dark {
-                            active
-                        } else {
-                            panel
-                        }
-                    } else {
-                        0
-                    },
-                    ic
-                );
-                u += size + 2;
+            if nav>60 {
+                text!([52,18,124,40],"QuenduDock",17,true,fg,0);
+                text!([23,77,122,24],"TOOLS",11,true,dim,0);
+                text!([23,310,122,24],"LIBRARY",11,true,dim,0);
             }
+            let history=if dockable {A::Sidebar} else {A::History};
+            for (i,(act,label,y)) in [
+                (A::Tab(0),"Video",109),(A::Tab(1),"Transcripts",156),
+                (A::Tab(2),"Compression",203),(A::Tab(3),"Slides",250),
+                (A::Batch,"Batch downloads",342),(history,"History",389),
+                (A::Discord,"Discord",h-154),(A::Settings,"Settings",h-60),
+                (A::Support,"Support this project",h-107)
+            ].into_iter().enumerate(){
+                let selected = i==self.tab || (i==5 && sidebar);
+                let r=[8,y,nav-16,40];
+                let on=!busy || matches!(act,A::Settings|A::Discord);
+                if selected || self.hover==act {c.fill(r,9,if selected {active}else{blend(surface,soft)});}
+                if let Some(sprite)=&self.navigation {
+                    c.picture(sprite,[20,y+11,18,18],Some((i as i32,if selected&&c.dark {0}else{row})),false);
+                }
+                if nav>60 {
+                    let col=if !on {disabled} else if i==8 {if c.dark {0xff9fbe}else{0xa62660}} else if selected {accent}else{fg};
+                    text!([46,y,nav-53,40],label,if i==8 {12}else{13},selected,col,0);
+                }
+                if on {hit!(act,r);}
+            }
+            let title=["Download video","Transcripts","Compress video","Save slides"][self.tab];
+            let sub=["Save a full video or trim it to a shorter clip.","Search captions or export them as a document.","Make a smaller MP4 while keeping your original.","Save TikTok photo posts in their original order."][self.tab];
+            text!([margin,22+shift,width-125,40],title,28,true,fg,0);
+            text!([margin,64+shift,width,26],sub,14,false,dim,0);
+            select!(A::Theme,[right-110,24,110,38],THEMES[self.theme]);
             let footer = if self.tab == 2 { 540 } else { 564 };
             let footer = footer + (h - 688).clamp(0, 200) / 2;
             if self.tab != 2 {
@@ -267,7 +238,7 @@ impl Ui {
                 let slides = self.tab == 3;
                 let bulk = channel && transcripts::channel(&self.link[1]).is_some();
                 text!(
-                    [margin, 143, 200, 24],
+                    [margin, 113, 200, 24],
                     if channel {
                         "Video or channel link"
                     } else if slides {
@@ -281,7 +252,7 @@ impl Ui {
                     0
                 );
                 text!(
-                    [right - 230, 143, 230, 24],
+                    [right - 230, 113, 230, 24],
                     if slides {
                         "TikTok photos"
                     } else if channel {
@@ -296,7 +267,7 @@ impl Ui {
                 );
                 field!(
                     LINK,
-                    [margin, 174, width, 52],
+                    [margin, 144, width, 52],
                     !busy,
                     if channel {
                         "Paste a video link, YouTube channel or @handle"
@@ -306,11 +277,11 @@ impl Ui {
                         "Paste a YouTube or TikTok link"
                     }
                 );
-                icon!(4, [margin + 16, 191, 18, 18], row);
+                icon!(4, [margin + 16, 161, 18, 18], row);
                 if !self.link[self.tab].is_empty() {
                     button!(
                         if busy { A::None } else { A::Clear },
-                        [right - 126, 181, 28, 38],
+                        [right - 126, 151, 28, 38],
                         "×",
                         accent,
                         0,
@@ -319,13 +290,13 @@ impl Ui {
                 }
                 button!(
                     if busy { A::None } else { A::Paste },
-                    [right - 94, 181, 87, 38],
+                    [right - 94, 151, 87, 38],
                     "Paste",
                     if c.dark { dim } else { accent },
                     soft,
                     5
                 );
-                let y = 251;
+                let y = 224+shift;
                 let fh = footer - y - 93;
                 if slides {
                     if let Some(p) = &self.art {
@@ -555,7 +526,7 @@ impl Ui {
                     text!([x,y+236,b,21],"Skips saved files and missing captions.",13,false,dim,0);
                 } else {
                     let frame = [margin, y, left, fh];
-                    c.fill(frame, 16, 0x132647);
+                    c.fill(frame, 16, 0x16171d);
                     if self.player.is_some() {
                         video = Some(frame);
                     } else {
@@ -597,6 +568,17 @@ impl Ui {
                         "Paste a link to see the video and available qualities.".into()
                     };
                     text!([margin, y + fh + 36, caption_width, 22], &note, 13, false, dim, 0);
+                    if !self.trimming {
+                        text!([x,y,b,24],"Video quality",14,true,fg,0);
+                        let q=self.res.get(self.quality).map(|v|format!("{v}p")).unwrap_or("Best available".into());
+                        select!(if enabled && self.format != 2 {A::Quality}else{A::None},[x,y+30,b,44],&q);
+                        text!([x,y+94,b,24],"File format",14,true,fg,0);
+                        select!(if enabled {A::Format}else{A::None},[x,y+124,b,44],FORMATS[self.format]);
+                        text!([x,y+191,b-55,38],"Trim video",14,true,fg,0);
+                        c.fill([right-42,y+199,42,23],12,if c.dark {0x52576a}else{0x818ba4});
+                        c.fill([right-39,y+202,17,17],9,white);
+                        if !busy {hit!(A::Trim,[x,y+189,b,42]);}
+                    } else {
                     let half = (b - 10) / 2;
                     let r = x + half + 10;
                     for (i, s) in ["Quality", "Export", "Start", "End"]
@@ -685,7 +667,7 @@ impl Ui {
                     );
                     button!(
                         if enabled { A::Reset } else { A::None },
-                        [x - 5, y + 226, 85, 34],
+                        [x - 5, y + 226, 98, 34],
                         "Reset trim",
                         accent,
                         0,
@@ -693,14 +675,15 @@ impl Ui {
                     );
                     button!(
                         if enabled { A::Play } else { A::None },
-                        [right - 129, y + 226, 129, 34],
+                        [right - 158, y + 226, 158, 34],
                         "Play selection",
                         accent,
                         0,
                         6
                     );
+                    button!(if busy {A::None}else{A::Trim},[x,y+262,b,32],"Turn off trim",accent,soft,-1);
                     text!(
-                        [x, y + 265, b, 24],
+                        [x, y + 297, b, 21],
                         if selected {
                             "Trimming downloads the full video first."
                         } else {
@@ -711,9 +694,10 @@ impl Ui {
                         dim,
                         0
                     );
+                    }
                 }
             } else {
-                let area = [margin, 153, left, footer - 185];
+                let area = [margin, 143+shift, left, footer - 185];
                 let mid = area[1] + area[3] / 2;
                 let pick = if busy { A::None } else { A::Pick };
                 c.fill(area, 16, line);
@@ -816,12 +800,12 @@ impl Ui {
                 let estimate = if !(1..=2000).contains(&m) {
                     "Enter a whole number from 1 to 2,000 MB.".into()
                 } else if self.source.is_empty() {
-                    "Enter up to 2,000 MB. Smaller files may lose detail.".into()
+                    "Smaller files may lose detail. Limit 2,000 MB.".into()
                 } else if self.bytes <= m * 1000000 {
-                    "Already within the limit. No compression needed.".into()
+                    "Already within the limit. Original kept.".into()
                 } else {
                     format!(
-                        "Reduce by at least {:.0}%. Smaller files may lose detail.",
+                        "At least {:.0}% smaller. Detail may be reduced.",
                         (100. - m as f64 * 1e8 / self.bytes as f64).ceil()
                     )
                 };
@@ -949,7 +933,7 @@ impl Ui {
 
         if let Some([l, t, v, d]) = video {
             let y = t + d - 40;
-            c.fill([l, y, v, 40], 0, 0x182437);
+            c.fill([l, y, v, 40], 0, 0x1a1c23);
             let extra = if self.full { 110 } else { 0 };
             if self.full {
                 button!(if busy { A::None } else { A::Frame },[l+v-235,y+2,100,36],"Save frame",accent,soft,-1);
@@ -983,48 +967,58 @@ impl Ui {
             video = Some([l, t, v, d - 40]);
         }
         if sidebar {
-            let x = w+16;
+            let x = w+16+shift;
             let b = 240;
-            c.fill([w,0,274,h+2],0,panel);
+            c.fill([w+shift,0,274,h+2],0,surface);
             c.fill([w,0,1,h],0,line);
             text!([x,14,b-40,36],"Download history",18,true,fg,0);
             button!(A::Sidebar,[x+b-32,16,32,32],"×",accent,soft,-1);
-            text!([x,53,b,24],if self.note.is_empty() {"Open shows the file in Explorer."} else {&self.note},13,false,dim,0);
+            let matches = matching_files(&self.history, &self.read(SEARCH));
+            let count=matches.len();
+            let page=self.page.min(count.saturating_sub(1)/8);
+            if self.dialog==A::None { self.page=page; }
+            field!(SEARCH,[x,57,b,38],!busy,"Search downloads");
+            if count==0 && !self.history.is_empty() {text!([x,118,b,30],"No matching files",14,false,dim,DT_CENTER);}
+            if !self.note.is_empty(){text!([x,h-129,b,24],&self.note,12,false,dim,0);}
             if self.history.is_empty() {
-                c.fill([x,94,b,100],12,soft);
+                c.fill([x,108,b,100],12,soft);
                 text!([x,112,b,26],"No downloads yet",15,true,fg,DT_CENTER);
                 text!([x,140,b,24],"Saved files will appear here.",13,false,dim,DT_CENTER);
             } else {
-                for (j,p) in self.history.iter().enumerate().skip(self.page*8).take(8) {
-                    let y = 88+(j%8) as i32*59;
-                    c.fill([x,y,b,1],0,line);
+                for (i,(j,p)) in matches.into_iter().skip(page*8).take(8).enumerate() {
+                    let y = 103+i as i32*55+shift*(i as i32+1)/6;
+                    if self.hover==A::File(j){c.fill([x,y,b,54],9,soft);}
+                    let kind=p.extension().unwrap_or_default().to_string_lossy().to_lowercase();
+                    let id=match kind.as_str(){"png"|"zip"=>3,"mp4"|"mp3"=>0,_=>1};
+                    c.fill([x+3,y+9,34,36],9,active);
+                    if let Some(sprite)=&self.navigation {c.picture(sprite,[x+11,y+18,18,18],Some((id,if c.dark {0}else{row})),false);}
                     let name = p.file_stem().unwrap_or_default().to_string_lossy();
                     // Keep distinguishing copy numbers and video IDs visible.
-                    let name = if c.measure(&name,13) > b-68 {
+                    let name = if c.measure(&name,13) > b-74 {
                         let chars: Vec<_> = name.chars().collect();
                         let mut n = chars.len().min(36);
                         loop {
                             let end = (n/3).max(1);
                             let label = format!("{}…{}",chars[..n-end].iter().collect::<String>(),
                                 chars[chars.len()-end..].iter().collect::<String>());
-                            if n <= 2 || c.measure(&label,13) <= b-68 { break label; }
+                            if n <= 2 || c.measure(&label,13) <= b-74 { break label; }
                             n -= 1;
                         }
                     } else { name.into_owned() };
                     let kind = p.extension().unwrap_or_default().to_string_lossy().to_uppercase();
                     let folder = p.parent().and_then(|v| v.file_name()).unwrap_or_default().to_string_lossy();
-                    text!([x,y+9,b-65,23],&name,13,true,fg,0);
-                    text!([x,y+32,b-65,21],&format!("{kind}  ·  {folder}"),12,false,dim,0);
-                    button!(A::File(j),[x+b-58,y+16,58,32],"Open",accent,soft,-1);
+                    text!([x+45,y+6,b-74,23],&name,13,true,fg,0);
+                    text!([x+45,y+28,b-74,21],&format!("{kind}  ·  {folder}"),12,false,dim,0);
+                    icon!(8,[x+b-28,y+20,18,18],row);
+                    hit!(A::File(j),[x,y,b,54]);
                 }
                 c.fill([x,h-63,b,1],0,line);
-                let count = self.history.len();
-                text!([x,h-50,96,34],&format!("{}–{} of {}", self.page*8+1, count.min((self.page+1)*8),count),12,false,dim,0);
+                text!([x,h-50,96,34],&format!("{}–{} of {}", (page*8+1).min(count), count.min((page+1)*8),count),12,false,dim,0);
                 if count>8 {
-                    button!(if self.page>0 {A::Prev} else {A::None},[x+96,h-50,80,34],"Previous",accent,soft,-1);
-                    button!(if count>(self.page+1)*8 {A::Next} else {A::None},[x+181,h-50,59,34],"Next",accent,soft,-1);
+                    button!(if page>0 {A::Prev} else {A::None},[x+96,h-50,80,34],"Previous",accent,soft,-1);
+                    button!(if count>(page+1)*8 {A::Next} else {A::None},[x+181,h-50,59,34],"Next",accent,soft,-1);
                 }
-                button!(if busy {A::None} else {A::History},[x,h-101,b,30],"Manage history",accent,0,-1);
+                button!(if busy {A::None} else {A::History},[x,h-99,b,30],"Manage history",accent,0,-1);
             }
         }
         if self.dialog != A::None {
@@ -1036,19 +1030,21 @@ impl Ui {
             let wide = matches!(self.dialog, A::Batch | A::History);
             let dw = if wide { 540 } else { 416 };
             let dh = match self.dialog {
+                A::Support => 291,
                 A::Offer => 265,
                 A::History => 480,
                 A::Batch => 415,
                 _ => 390,
             };
             let l = (w - dw) / 2;
-            let t = (h - dh) / 2;
+            let t = (h - dh) / 2+shift;
             let x = l + 24;
             let b = dw - 48;
             let r = x + b;
             c.fill([l - 2, t - 2, dw + 4, dh + 4], 20, line);
             c.fill([l, t, dw, dh], 18, panel);
             let title = match self.dialog {
+                A::Support => "Support this project",
                 A::Batch => "Batch download",
                 A::History => "Download history",
                 A::Offer => "🎉  Your update is ready!",
@@ -1059,6 +1055,12 @@ impl Ui {
                 button!(A::Close, [r - 58, t + 17, 58, 36], "Done", accent, 0, -1);
             }
             match self.dialog {
+                A::Support => {
+                    text!([x,t+63,b,26],"Help keep QuenduDock free and open source.",14,false,dim,0);
+                    button!(A::Kofi,[x,t+109,b,43],"Support on Ko-fi ↗",white,blue,-1);
+                    button!(A::Github,[x,t+162,b,43],"Star on GitHub ↗",accent,soft,-1);
+                    button!(A::Discord,[x,t+215,b,43],"Join Discord ↗",accent,soft,-1);
+                }
                 A::Settings => {
                     if cfg!(any(feature = "store", feature = "private")) {
                         text!([x, t + 65, b, 37], if cfg!(feature = "private") { "Private edition" } else { "Microsoft Store edition" }, 16, true, fg, 0);
@@ -1129,8 +1131,9 @@ impl Ui {
                         text!([x, t + 117 + i as i32 * 23, b, 23], s, 14, false, dim, 0);
                     }
                     button!(
-                        A::Discord,
-                        [x, t + 322, b, 43],
+                        A::Motion, [x, t+322, b/2-4,43], if self.reduced {"Motion off"} else {"Motion on"},accent,soft,-1);
+                    button!(A::Discord,
+                        [x+b/2+4, t + 322, b/2-4, 43],
                         "Join our Discord ↗",
                         accent,
                         soft,
@@ -1147,7 +1150,9 @@ impl Ui {
                         0
                     );
                     field!(LINKS, [x, t + 86, b, 150], true, "");
-                    text!([x, t + 240, b, 24], &self.note, 13, false, accent, 0);
+                    let count = distinct(&self.read(LINKS)).len();
+                    let hint = if count>100 {"Too many links".to_owned()} else {format!("{count} / 100 unique links")};
+                    text!([x, t + 240, b, 24], if self.note.is_empty(){&hint}else{&self.note}, 13, false, accent, 0);
                     text!([x, t + 271, 80, 40], "Export", 14, true, fg, 0);
                     select!(
                         A::BatchFormat,

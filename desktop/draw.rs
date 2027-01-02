@@ -19,13 +19,13 @@ impl Palette {
     pub(super) fn new(dark: bool) -> Self {
         let [bg, panel, fg, dim, line, soft, accent, active, blue] = (if dark {
             [
-                0x0e1625, 0x182437, 0xedf3ff, 0xb9c9e2, 0x455b7b, 0x243653, 0x9fc4ff, 0x344f7b,
-                0x285ddb,
+                0x101115, 0x1a1c23, 0xf6f7fb, 0xadb1bf, 0x343740, 0x22252e, 0x99b6ff, 0x222e49,
+                0x3868ea,
             ]
         } else {
             [
-                0xf6f9ff, 0xffffff, 0x172e54, 0x556989, 0xc7d7f4, 0xeaf1ff, 0x1854cf, 0xdae7ff,
-                0x245ff0,
+                0xfafbfe, 0xffffff, 0x172038, 0x56617a, 0xd7deec, 0xedf1fa, 0x255ad1, 0xdfe9ff,
+                0x3868ea,
             ]
         })
         .map(|n| Color::from_rgb((n >> 16) as u8, (n >> 8) as u8, n as u8));
@@ -78,12 +78,13 @@ fn btn(ui: &Ui, a: Rect, name: &str, fg: Color, bg: Color, enabled: bool) -> boo
         },
     );
     let hot = enabled && resp.hovered();
+    let t=if ui.style().animation_time<=0. {if hot {1.}else{0.}}else{ui.ctx().animate_bool(id.with("hover"),hot)};
     let mut col = bg;
-    if hot {
+    if t>0. {
         col = if bg == CLEAR {
-            fg.gamma_multiply(0.13)
+            fg.gamma_multiply(0.13*t)
         } else {
-            bg.gamma_multiply(0.86)
+            bg.gamma_multiply(1.-0.14*t)
         }
     }
     if resp.has_focus() {
@@ -250,97 +251,29 @@ fn rail(
     None
 }
 impl App {
-    fn header(&mut self, ui: &mut Ui, p: Palette, l: f32, right: f32, w: f32) {
-        let idle = self.s.busy.is_empty();
-        fill(ui, r(0., 0., w, 121.), 0, p.panel);
-        fill(ui, r(0., 120., w, 1.), 0, p.line);
-        picture(ui, r(l, 14., 37., 37.), &self.art.logo, false);
-        label(ui, r(l + 46., 12., 182., 41.), "QuenduDock", 22., p.accent);
-        if btn(
-            ui,
-            r(right - 432., 14., 164., 36.),
-            "Join the Discord",
-            WHITE,
-            Color::from_rgb(88, 101, 242),
-            true,
-        ) {
-            open("https://discord.gg/jqWfQ6aTCs".as_ref(), false)
+    fn header(&mut self,ui:&mut Ui,p:Palette,l:f32,right:f32,nav:f32) {
+        let idle=self.s.busy.is_empty();
+        let h=ui.max_rect().height();
+        let dock=ui.max_rect().width()>=1012.;
+        fill(ui,r(0.,0.,nav,h),0,if p.dark {Color::from_rgb(22,23,29)} else {Color::from_rgb(240,243,249)});
+        fill(ui,r(nav-1.,0.,1.,h),0,p.line);
+        picture(ui,r(12.,21.,34.,34.),&self.art.logo,false);
+        if nav>60.{
+            label(ui,r(52.,18.,126.,40.),"QuenduDock",18.,p.fg);
+            label(ui,r(23.,77.,120.,24.),"TOOLS",11.,p.dim);
+            label(ui,r(23.,310.,120.,24.),"LIBRARY",11.,p.dim);
         }
-        if btn(
-            ui,
-            r(right - 254., 15., 55., 34.),
-            "Batch",
-            p.accent,
-            CLEAR,
-            idle,
-        ) {
-            self.s.dialog = 1;
-            self.s.note.clear();
-            self.s.debounce = None
-        }
-        if btn(
-            ui,
-            r(right - 198., 15., 64., 34.),
-            "History",
-            p.accent,
-            if self.s.sidebar && ui.ctx().screen_rect().width() >= 1012. {
-                p.active
-            } else {
-                CLEAR
-            },
-            true,
-        ) {
-            if ui.ctx().screen_rect().width() >= 1012. {
-                self.s.sidebar = !self.s.sidebar;
-                self.persist()
-            } else {
-                self.s.dialog = 2
-            }
-        }
-        if select(
-            ui,
-            r(right - 131., 15., 94., 34.),
-            "theme",
-            &mut self.s.theme,
-            &["System", "Light", "Dark"],
-            true,
-        ) {
-            self.persist()
-        }
-        if btn(ui, r(right - 35., 15., 35., 34.), "", p.accent, CLEAR, true) {
-            self.s.dialog = 3
-        }
-        icon(ui, &self.art, right - 26., 23., 3, p);
-        fill(ui, r(l, 62., right - l, 44.), 13, p.soft);
-        let mut x = w / 2. - 238.;
-        for (i, (name, width, n)) in [
-            ("Video", 92., 1),
-            ("Transcripts", 132., 2),
-            ("Compression", 144., 0),
-            ("Slides", 102., 7),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let on = self.s.tab == i;
-            let a = r(x, 66., width, 36.);
-            if btn(
-                ui,
-                a,
-                "",
-                p.accent,
-                if on {
-                    if p.dark {
-                        p.active
-                    } else {
-                        p.panel
-                    }
-                } else {
-                    CLEAR
-                },
-                idle,
-            ) && !on
-            {
+        let items=[("Video",109.),("Transcripts",156.),("Compression",203.),("Slides",250.),("Batch downloads",342.),("History",389.),("Discord",h-154.),("Settings",h-60.),("Support this project",h-107.)];
+        for (i,(name,y)) in items.into_iter().enumerate(){
+            let on=i==self.s.tab || i==5 && self.s.sidebar && dock;
+            let col=if on {p.accent} else if i==8 {if p.dark{Color::from_rgb(255,159,190)}else{Color::from_rgb(166,38,96)}} else {p.fg};
+            let area=r(8.,y,nav-16.,40.);
+            let clicked=btn(ui,area,"",col,if on {p.active}else{CLEAR},idle||i>=5);
+            ui.painter().image(self.art.nav.id(),r(20.,y+11.,18.,18.),r(i as f32/10.,if !p.dark{1./3.}else if on{0.}else{2./3.},0.1,1./3.),WHITE);
+            if nav>60.{label(ui,r(46.,y,nav-53.,40.),name,if i==8{12.}else{13.},col);}
+            else if ui.rect_contains_pointer(area) {ui.interact(area,ui.id().with(("nav_tip",i)),Sense::hover()).on_hover_text(name);}
+            if !clicked {continue}
+            if i<4 && !on {
                 self.s.player.pause();
                 self.s.tab = i;
                 self.s.status.clear();
@@ -352,23 +285,29 @@ impl App {
                     self.run("jobs", json!({}))
                 }
             }
-            icon(ui, &self.art, x + 12., 75., n, p);
-            label(
-                ui,
-                r(x + 36., 66., width - 37., 36.),
-                name,
-                14.,
-                if on { p.accent } else { p.fg },
-            );
-            x += width + 2.;
+
+            match i {
+                4=>{self.s.dialog=1;self.s.note.clear();self.s.debounce=None;}
+                5 if dock=>{self.s.sidebar=!self.s.sidebar;self.persist()}
+                5=>self.s.dialog=2,
+                6=>open("https://discord.gg/jqWfQ6aTCs".as_ref(),false),
+                7=>self.s.dialog=3,
+                8=>self.s.dialog=4,
+                _=>{}
+            }
         }
+        let title=["Download video","Transcripts","Compress video","Save slides"][self.s.tab];
+        let sub=["Save a full video or trim it to a shorter clip.","Search captions or export them as a document.","Make a smaller MP4 while keeping your original.","Save TikTok photo posts in their original order."][self.s.tab];
+        label(ui,r(l,22.,right-l-125.,40.),title,28.,p.fg);
+        label(ui,r(l,64.,right-l,26.),sub,14.,p.dim);
+        if select(ui,r(right-110.,24.,110.,38.),"theme",&mut self.s.theme,&["System","Light","Dark"],true){self.persist()}
     }
     fn links(&mut self, ui: &mut Ui, p: Palette, l: f32, right: f32) {
         let tab = self.s.tab;
         let idle = self.s.busy.is_empty();
         label(
             ui,
-            r(l, 143., 250., 24.),
+            r(l, 113., 250., 24.),
             ["Video link", "Video or channel link", "", "Slideshow link"][tab],
             15.,
             p.fg,
@@ -379,19 +318,19 @@ impl App {
             "YouTube · Shorts · TikTok"
         };
         ui.painter().text(
-            pos2(right, 155.),
+            pos2(right, 125.),
             Align2::RIGHT_CENTER,
             hint,
             FontId::proportional(13.),
             p.dim,
         );
-        let a = r(l, 174., right - l, 52.);
+        let a = r(l, 144., right - l, 52.);
         fill(ui, a, 10, p.line);
         fill(ui, a.shrink(1.), 9, p.panel);
-        icon(ui, &self.art, l + 15., 191., 4, p);
+        icon(ui, &self.art, l + 15., 161., 4, p);
         let field = input(
             ui,
-            r(l + 35., 176., a.width() - 168., 48.),
+            r(l + 35., 146., a.width() - 168., 48.),
             "link",
             &mut self.s.links[tab],
             [
@@ -407,7 +346,7 @@ impl App {
         if !self.s.links[tab].is_empty()
             && btn(
                 ui,
-                r(right - 126., 181., 28., 38.),
+                r(right - 126., 151., 28., 38.),
                 "×",
                 p.accent,
                 CLEAR,
@@ -420,7 +359,7 @@ impl App {
         }
         if btn(
             ui,
-            r(right - 94., 181., 87., 38.),
+            r(right - 94., 151., 87., 38.),
             "     Paste",
             p.accent,
             p.soft,
@@ -436,7 +375,7 @@ impl App {
                 }
             }
         }
-        icon(ui, &self.art, right - 82., 191., 5, p);
+        icon(ui, &self.art, right - 82., 161., 5, p);
         if idle && !ui.ctx().wants_keyboard_input() && self.s.dialog == 0 {
             if let Some(t) = ui.input(|i| {
                 i.events.iter().find_map(|e| {
@@ -638,6 +577,19 @@ impl App {
             )
         {
             self.frame()
+        }
+        if !self.s.trimming {
+            label(ui,r(x,y,b,24.),"Video quality",14.,p.fg);
+            let mut labels:Vec<_>=self.s.res.iter().map(|n|format!("{n}p")).collect();
+            if labels.is_empty(){labels.push("Best available".to_owned());}
+            select(ui,r(x,y+30.,b,44.),"quality",&mut self.s.quality,&labels.iter().map(String::as_str).collect::<Vec<_>>(),enabled&&self.s.format!=2);
+            label(ui,r(x,y+94.,b,24.),"File format",14.,p.fg);
+            select(ui,r(x,y+124.,b,44.),"format",&mut self.s.format,&FORMATS,idle);
+            if btn(ui,r(x,y+190.,b,40.),"Trim video",p.accent,p.soft,idle){self.s.trimming=true}
+            return;
+        }
+        if btn(ui,r(x,y+282.,b,32.),"Turn off trim",p.accent,p.soft,idle){
+            self.s.start=clock(0);self.s.end=clock(self.s.len);self.s.trimming=false;
         }
         for (i, name) in ["Quality", "Export", "Start", "End"]
             .into_iter()
@@ -1096,7 +1048,7 @@ impl App {
             "Already within the limit. Original kept.".into()
         } else {
             format!(
-                "Reduce by at least {:.0}%. Smaller files may lose detail.",
+                "At least {:.0}% smaller. Detail may be reduced.",
                 (100. - m as f64 * 1e8 / self.s.bytes as f64).ceil()
             )
         };
@@ -1222,6 +1174,8 @@ impl App {
         label(ui, r(l, y + 86., w, 24.), &self.s.status, 13., p.dim)
     }
     fn history(&mut self, ui: &mut Ui) {
+        ui.add(TextEdit::singleline(&mut self.s.history_query).hint_text("Search downloads"));
+        let query=self.s.history_query.to_lowercase();
         if ui.button("Clear history").clicked() {
             self.run("clearHistory", json!({}))
         }
@@ -1235,6 +1189,7 @@ impl App {
             .show(ui, |ui| {
                 for path in &self.s.history {
                     let file = path.file_name().unwrap_or_default().to_string_lossy();
+                    if !file.to_lowercase().contains(&query){continue;}
                     let title = if file.chars().count() > 62 {
                         let end = file.chars().count() - 30;
                         format!(
@@ -1245,8 +1200,7 @@ impl App {
                     } else {
                         file.into_owned()
                     };
-                    ui.label(title).on_hover_text(path.display().to_string());
-                    if ui.link("Open").clicked() {
+                    if ui.link(title).on_hover_text(path.display().to_string()).clicked() {
                         if path.is_file() {
                             open(path.as_os_str(), true)
                         } else {
@@ -1263,7 +1217,7 @@ impl App {
             return;
         }
         let mut visible = true;
-        Window::new(["","Batch","History","Settings"][dialog]).open(&mut visible).anchor(Align2::CENTER_CENTER,Vec2::ZERO).resizable(false).collapsible(false).default_width(456.).max_height(510.).show(ctx,|ui|{
+        Window::new(["","Batch","History","Settings","Support this project"][dialog]).open(&mut visible).anchor(Align2::CENTER_CENTER,Vec2::ZERO).resizable(false).collapsible(false).default_width(456.).max_height(510.).show(ctx,|ui|{
         ui.set_width(456.);
         match dialog{
         1=>{
@@ -1273,6 +1227,7 @@ impl App {
                 ComboBox::from_id_salt("batch-format").selected_text(FORMATS[self.s.batch_format]).show_ui(ui,|ui|{
                     for(i,t)in FORMATS.into_iter().enumerate(){ui.selectable_value(&mut self.s.batch_format,i,t);}
                 });
+                ui.small(format!("{} / 100 unique links",distinct(&self.s.batch).len()));
                 if ui.button("Start batch").clicked(){
                     let links=distinct(&self.s.batch);
                     if (1..=100).contains(&links.len()){
@@ -1284,8 +1239,15 @@ impl App {
             ui.label(&self.s.note);
         }
         2=>self.history(ui),
+        4=>{
+            ui.label("Help keep QuenduDock free and open source.");
+            if ui.link("Support on Ko-fi ↗").clicked(){open("https://ko-fi.com/quendu".as_ref(),false)}
+            if ui.link("Star on GitHub ↗").clicked(){open("https://github.com/andreigmn/QuenduDock".as_ref(),false)}
+            if ui.link("Join Discord ↗").clicked(){open("https://discord.gg/jqWfQ6aTCs".as_ref(),false)}
+        }
         _=>{
             ui.heading(format!("QuenduDock · {}",VERSION));
+            if ui.checkbox(&mut self.s.reduced,"Reduce motion").changed(){self.persist()}
             if !self.s.missing.is_empty(){
                 ui.label(format!("Download on first use · {}",self.s.missing));
                 ui.label("QuenduDock asks before downloading and verifying media tools.");
@@ -1331,23 +1293,29 @@ impl App {
         let side = screen.width() >= 1012. && self.s.sidebar;
         let w = screen.width() - if side { 272. } else { 0. };
         let h = screen.height();
-        let l = (0.04 * w).max((w - 1030.) / 2.);
-        let right = w - l;
-        let left = (w - 2. * l - 29.) * 6. / 11.;
-        let x = l + left + 29.;
+        let nav=if w>=850. {182.}else{58.};
+        let gutter=((w-nav-1030.)/2.).max(22.);
+        let l=nav+gutter;
+        let right=w-gutter;
+        let left=(right-l-22.)*0.53;
+        let x=l+left+22.;
         let b = right - x;
         if self.s.dialog != 0 {
             ui.disable()
         }
-        self.header(ui, p, l, right, w);
+        self.header(ui, p, l, right, nav);
         let footer = if self.s.tab == 2 { 540. } else { 564. } + (h - 688.).clamp(0., 200.) / 2.;
         if self.s.tab != 2 {
             self.links(ui, p, l, right)
         }
-        let a = r(l, 251., left, footer - 344.);
+        let shift = if self.s.reduced {0.} else {
+            let t=ui.ctx().animate_bool_with_time(Id::new("qd-sidebar"),side,0.22);
+            if side {(1.-t)*24.}else{0.}
+        };
+        let a = r(l, 224., left, footer - 317.);
         match self.s.tab {
             0 => self.video(ui, p, a, x, b),
-            1 => self.docs(ui, p, r(l, 251., left, footer - 275.), x, b),
+            1 => self.docs(ui, p, r(l, 224., left, footer - 248.), x, b),
             2 => self.compress(ui, p, r(l, 147., left, footer - 177.), x, b),
             _ => {
                 picture(ui, a, &self.art.lake, true);
@@ -1389,9 +1357,10 @@ impl App {
         }
         self.footer(ui, p, l, right, footer);
         if side {
+            let w=w+shift;
             fill(ui, r(w, 0., 272., h), 0, p.panel);
             fill(ui, r(w, 0., 1., h), 0, p.line);
-            label(ui, r(w + 18., 15., 168., 35.), "History", 19., p.fg);
+            label(ui, r(w + 18., 15., 190., 35.), "Download history", 18., p.fg);
             if btn(ui, r(w + 216., 15., 39., 35.), "×", p.accent, CLEAR, true) {
                 self.s.sidebar = false;
                 self.persist()
@@ -1494,6 +1463,7 @@ impl eframe::App for App {
         v.widgets.inactive.bg_stroke = Stroke::new(1_f32, p.line);
         v.widgets.inactive.corner_radius = 9.into();
         ctx.set_visuals(v);
+        ctx.style_mut(|s|s.animation_time=if self.s.reduced {0.0}else{0.18});
         CentralPanel::default()
             .frame(Frame::NONE.fill(p.bg))
             .show(ctx, |ui| self.draw(ui, p));

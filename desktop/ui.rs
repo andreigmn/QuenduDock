@@ -34,6 +34,7 @@ pub struct Engine {
     pub destination: PathBuf,
 }
 struct Art {
+    nav: TextureHandle,
     logo: TextureHandle,
     lake: TextureHandle,
     icons: TextureHandle,
@@ -110,6 +111,9 @@ struct State {
     links: [String; 4],
     theme: usize,
     sidebar: bool,
+    history_query: String,
+    reduced: bool,
+    trimming: bool,
     dialog: usize,
     auto: bool,
     checking: bool,
@@ -175,6 +179,10 @@ impl Drop for App {
 }
 impl App {
     fn new(ctx: &Context, api: Engine) -> Self {
+        let mut fonts = FontDefinitions::default();
+        fonts.font_data.insert("Inter".into(),FontData::from_static(include_bytes!("../assets/Inter-Regular.ttf")).into());
+        fonts.families.get_mut(&FontFamily::Proportional).unwrap().insert(0,"Inter".into());
+        ctx.set_fonts(fonts);
         let prefs: Value = fs::read(api.data.join("rust-desktop.json"))
             .ok()
             .and_then(|b| serde_json::from_slice(&b).ok())
@@ -186,7 +194,8 @@ impl App {
             .unwrap_or_else(|| api.destination.clone());
         let s = State {
             dir,
-            sidebar: prefs["history"].as_bool().unwrap_or(true),
+            sidebar: prefs["history"].as_bool().unwrap_or(false),
+            reduced: prefs["reduced_motion"].as_bool().unwrap_or(false),
             theme: prefs["theme"].as_u64().unwrap_or_default().min(2) as usize,
             auto: prefs["automatic_install"].as_bool().unwrap_or(true),
             timed: true,
@@ -198,6 +207,7 @@ impl App {
             ..State::default()
         };
         let art = Art {
+            nav:texture(ctx,include_bytes!("../assets/navigation.png")).unwrap(),
             logo: texture(ctx, include_bytes!("../assets/badge128.png")).unwrap(),
             lake: texture(ctx, include_bytes!("../assets/lake.png")).unwrap(),
             icons: texture(ctx, include_bytes!("../assets/icons.png")).unwrap(),
@@ -238,7 +248,7 @@ impl App {
         let _ = fs::create_dir_all(&self.api.data);
         let _ = fs::write(
             self.api.data.join("rust-desktop.json"),
-            json!({"history":s.sidebar,"theme":s.theme,"automatic_install":s.auto,"destination":s.dir})
+            json!({"reduced_motion":s.reduced,"history":s.sidebar,"theme":s.theme,"automatic_install":s.auto,"destination":s.dir})
                 .to_string(),
         );
     }
@@ -681,21 +691,24 @@ mod interaction {
             let ctx = Context::default();
             let mut app = tests::mock(&ctx);
             app.api.data = std::env::temp_dir().join(format!("qd-ui-test-{}", std::process::id()));
-            let w = if width > 1012. { width - 272. } else { width };
+            app.s.sidebar = true;
             let click = |app: &mut App, x, y| {
                 step(&ctx, app, None, width);
                 for pressed in [true, false] {
                     step(&ctx, app, Some((pos2(x, y), pressed)), width);
                 }
             };
-            for (i, dx) in [(1, -80.), (2, 54.), (3, 180.), (0, -195.)] {
-                click(&mut app, w / 2. + dx, 82.);
+            for i in [1,2,3,0] {
+                click(&mut app, 28., 129.+47.*i as f32);
                 assert_eq!(app.s.tab, i);
             }
-            click(&mut app, w * 0.96 - 16., 31.);
+            click(&mut app, 28., 654.);
+            assert_eq!(app.s.dialog, 4);
+            app.s.dialog = 0;
+            click(&mut app, 28., 706.);
             assert_eq!(app.s.dialog, 3);
             app.s.dialog = 0;
-            click(&mut app, w * 0.96 - 164., 31.);
+            click(&mut app, 28., 408.);
             if width > 1012. {
                 let _ = fs::remove_file(app.api.data.join("rust-desktop.json"));
                 let _ = fs::remove_dir(&app.api.data);

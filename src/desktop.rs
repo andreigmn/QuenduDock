@@ -256,11 +256,11 @@ fn handle(v: Value) {
                 notify(json!({"revealError":true}));
             }
         }
-        "discord" => unsafe {
+        "discord" | "github" | "kofi" => unsafe {
             ShellExecuteW(
                 null_mut(),
                 wide("open").as_ptr(),
-                wide("https://discord.gg/jqWfQ6aTCs").as_ptr(),
+                wide(if v["op"]=="kofi" {"https://ko-fi.com/quendu"} else if v["op"]=="github" {"https://github.com/andreigmn/QuenduDock"} else {"https://discord.gg/jqWfQ6aTCs"}).as_ptr(),
                 null(),
                 null(),
                 SW_SHOWNORMAL,

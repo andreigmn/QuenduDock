@@ -27,3 +27,7 @@ with Path("Rust-notices.txt").open("w", encoding="utf-8") as output:
             if path.is_file() and path.resolve().is_relative_to(root.resolve()):
                 print(path.read_text(encoding="utf-8", errors="replace"), file=output)
         print(file=output)
+
+    for name in ("Inter", "Lucide"):
+        notice = Path("../assets") / f"{name}-LICENSE.txt"
+        print(name, notice.read_text(encoding="utf-8"), sep="\n", file=output)

@@ -18,10 +18,10 @@ pub struct Colors {
 pub fn colors(dark: bool) -> Colors {
     if dark {
         Colors {
-            panel: 0x172338,
-            text: 0xf3f7ff,
-            note: 0xc3d3ee,
-            secondary: 0x344966,
+            panel: 0x17181e,
+            text: 0xf6f7fb,
+            note: 0xadb1bf,
+            secondary: 0x262933,
         }
     } else {
         Colors {
