@@ -207,7 +207,7 @@ impl App {
         };
         a.s.player.volume = 1.;
         a.run("init", json!({}));
-        if a.s.auto && std::env::var_os("QD_SMOKE").is_none() {
+        if !cfg!(test) && a.s.auto && std::env::var_os("QD_SMOKE").is_none() {
             a.check()
         }
         a
@@ -591,6 +591,9 @@ mod tests {
         assert_eq!(a.s.scope, 5);
         assert_eq!(a.s.custom, "37");
         a.go();
+        // A background update event must not complete the active media job.
+        a.receive(&ctx, json!({"update":"Up to date","newer":false}));
+        assert_eq!(a.s.busy,"channel");
         let v = a.api.receive.recv_timeout(Duration::from_secs(2)).unwrap();
         assert_eq!(v["op"], "channel");
         assert_eq!(v["limit"], 37);
