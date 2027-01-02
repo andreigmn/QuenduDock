@@ -32,10 +32,11 @@ if [[ $(uname) == Darwin ]]; then
   mv QuenduDock.app release-mac/
   cp README.md release-mac/
   ditto -c -k release-mac "$dest/QuenduDock-macOS-$arch.zip"
+  bash dmg.sh "$dest/QuenduDock-macOS-$arch.zip" "$PWD/installed"
   mkdir -p swap
   cp "$dest/QuenduDock-macOS-$arch.zip" swap/test.zip
-  TEST_TARGET="$PWD/release-mac/QuenduDock.app" TEST_PACKAGE="$PWD/swap/test.zip" cargo test --manifest-path ../Cargo.toml -p quendu-ui --release --locked swap_package -- --ignored
-  QD_SMOKE=1 QD_CAPTURE="$screen" python3 -c 'import subprocess;subprocess.run(["release-mac/QuenduDock.app/Contents/MacOS/QuenduDock"],timeout=60,check=True)'
+  TEST_TARGET="$PWD/installed/QuenduDock.app" TEST_PACKAGE="$PWD/swap/test.zip" cargo test --manifest-path ../Cargo.toml -p quendu-ui --release --locked swap_package -- --ignored
+  QD_SMOKE=1 QD_CAPTURE="$screen" python3 -c 'import subprocess;subprocess.run(["installed/QuenduDock.app/Contents/MacOS/QuenduDock"],timeout=60,check=True)'
 else
   ldd "$exe"
   mkdir -p AppDir/usr/bin AppDir/usr/share/doc/quendudock

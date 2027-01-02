@@ -30,7 +30,7 @@ If FUSE is unavailable, use Flatpak or start the AppImage with --appimage-extrac
 
 Use arm64 for Apple silicon or x86_64 for Intel.
 
-Unzip, move QuenduDock.app into Applications and open it. This preview is ad hoc signed and has no Apple notarization. Gatekeeper may block it. Verify the archive against the published SHA-256 before deciding whether to approve the app in System Settings → Privacy & Security.
+Open the DMG and drag QuenduDock.app to Applications. Eject the disk image and launch the installed copy. For automatic updates, use a writable Applications folder. The updater downloads a signed ZIP automatically. This preview is ad hoc signed and has no Apple notarization. Gatekeeper may block it. Verify the archive against the published SHA-256 before deciding whether to approve the app in System Settings → Privacy & Security.
 
 ## Using QuenduDock
 

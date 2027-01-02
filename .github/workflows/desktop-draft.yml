@@ -36,7 +36,7 @@ jobs:
           gh api "repos/$GH_REPO/contents/desktop/Cargo.toml?ref=$sha" --jq .content | base64 -d | grep -Fx "version = \"$VERSION\""
           gh run download "$RUN" --pattern 'desktop-*' --dir packages
           mkdir stage
-          for name in QuenduDock-{x86_64,aarch64}.{flatpak,AppImage,bin} QuenduDock-macOS-{arm64,x86_64}.zip; do
+          for name in QuenduDock-{x86_64,aarch64}.{flatpak,AppImage,bin} QuenduDock-macOS-{arm64,x86_64}.{zip,dmg}; do
             cp "packages/"*/"$name" "stage/$name"
             test -s "stage/$name"
             file "stage/$name"
@@ -57,7 +57,7 @@ jobs:
         run: |
           set -euo pipefail
           cd stage
-          test "$(ls *.sig | wc -l)" -eq 8
+          test "$(ls *.sig | wc -l)" -eq 10
           sha256sum QuenduDock-* > SHA256SUMS.txt
           cat SHA256SUMS.txt
           gh release create "desktop-v$VERSION" --target "$GITHUB_SHA" --draft --prerelease --latest=false --title "QuenduDock for Linux and macOS · $VERSION" --notes "Tested build from $GITHUB_SERVER_URL/$GH_REPO/actions/runs/$RUN" QuenduDock-* SHA256SUMS.txt

@@ -10,7 +10,7 @@ if (publicKey.asymmetricKeyType !== 'ed25519' ||
     !raw.equals(fs.readFileSync('desktop/update.pub'))) throw Error('Wrong desktop signing key');
 
 for (const name of fs.readdirSync('stage')) {
-    if (!/^QuenduDock-(?:macOS-(?:x86_64|arm64)\.zip|(?:x86_64|aarch64)\.(?:AppImage|bin|flatpak))$/.test(name))
+    if (!/^QuenduDock-(?:macOS-(?:x86_64|arm64)\.(?:zip|dmg)|(?:x86_64|aarch64)\.(?:AppImage|bin|flatpak))$/.test(name))
         throw Error('Unexpected artifact');
     const path = 'stage/' + name;
     const hash = crypto.createHash('sha256').update(fs.readFileSync(path)).digest('hex');
