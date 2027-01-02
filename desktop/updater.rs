@@ -3,8 +3,7 @@ use ed25519_dalek::{Signature, VerifyingKey};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{
-    env, fs,
-    io::{self, Read},
+    env, fs, io,
     os::unix::{
         fs::{MetadataExt, PermissionsExt},
         process::CommandExt,
@@ -105,25 +104,22 @@ pub fn launch_cached(data: &Path) {
     if !flat() || env::current_exe().ok().as_deref() != Some(Path::new("/app/bin/quendudock")) {
         return;
     }
+    if let Some(path) = cached(data, KEY) {
+        let err = Command::new(path).args(env::args_os().skip(1)).exec();
+        eprintln!("Using bundled app: {err}");
+    }
+}
+fn cached(data: &Path, key: &[u8; 32]) -> Option<PathBuf> {
     let root = data.join("updates");
-    let Ok(entries) = fs::read_dir(&root) else {
-        return;
-    };
-    let Some((_, dir)) = entries
+    let (_, dir) = fs::read_dir(root)
+        .ok()?
         .flatten()
         .filter_map(|e| Some((parse(e.file_name().to_str()?)?, e.path())))
         .filter(|(v, _)| *v > parse(VERSION).unwrap())
-        .max_by_key(|x| x.0)
-    else {
-        return;
-    };
+        .max_by_key(|x| x.0)?;
     let name = filename();
-    if verify(KEY, &dir, &name, dir.file_name().unwrap().to_str().unwrap()).is_ok() {
-        let err = Command::new(dir.join(name))
-            .args(env::args_os().skip(1))
-            .exec();
-        eprintln!("Using bundled app: {err}");
-    }
+    verify(key, &dir, &name, dir.file_name()?.to_str()?).ok()?;
+    Some(dir.join(name))
 }
 
 #[cfg(target_os = "macos")]
@@ -159,6 +155,7 @@ fn replace(package: &Path, target: &Path) -> Result<()> {
 }
 #[cfg(target_os = "linux")]
 fn replace(package: &Path, target: &Path) -> Result<()> {
+    use std::io::Read;
     let mut header = [0; 11];
     fs::File::open(target)?.read_exact(&mut header)?;
     if &header[8..] != b"AI\x02" {
@@ -183,10 +180,18 @@ fn target() -> Result<PathBuf> {
     Err("Open the installed .app or AppImage to update".into())
 }
 pub fn check(data: &Path) -> Result<String> {
+    install(data, KEY, fetch, target)
+}
+fn install(
+    data: &Path,
+    key: &[u8; 32],
+    download: impl Fn(&str, &Path, &str) -> Result<()>,
+    destination: impl FnOnce() -> Result<PathBuf>,
+) -> Result<String> {
     let name = filename();
     let tmp = tempfile::tempdir()?;
     let index = tmp.path().join("index");
-    fetch(
+    download(
         "https://api.github.com/repos/andreigmn/QuenduDock/releases?per_page=100",
         &index,
         "8000000",
@@ -204,8 +209,12 @@ pub fn check(data: &Path) -> Result<String> {
         .truncate(false)
         .open(root.join("lock"))?;
     lock.try_lock()?;
-    let dst = if flat() { root.join(&ver) } else { target()? };
-    if flat() && verify(KEY, &dst, &name, &ver).is_ok() {
+    let dst = if flat() {
+        root.join(&ver)
+    } else {
+        destination()?
+    };
+    if flat() && verify(key, &dst, &name, &ver).is_ok() {
         return Ok(format!("Desktop {ver} is ready. Reopen to use it."));
     }
     let identity = fs::metadata(&dst).ok().map(|m| (m.dev(), m.ino()));
@@ -215,18 +224,18 @@ pub fn check(data: &Path) -> Result<String> {
         .map_err(|_| "Move QuenduDock to a writable folder to update")?;
     let dir = stage.path();
     let url = format!("{ROOT}/desktop-v{ver}/{name}");
-    fetch(
+    download(
         &format!("{url}.sig"),
         &dir.join(format!("{name}.sig")),
         "1024",
     )?;
     let file = dir.join(&name);
-    fetch(&url, &file, "150000000")?;
+    download(&url, &file, "150000000")?;
     verify(KEY, dir, &name, &ver)?;
     if flat() {
         fs::set_permissions(file, fs::Permissions::from_mode(0o755))?;
         if dst.exists() {
-            fs::rename(&dst, tmp_sibling(&root)?.path().join("invalid"))?
+            fs::rename(&dst, tempfile::tempdir_in(&root)?.path().join("invalid"))?
         }
         fs::rename(dir, &dst)?;
         for e in fs::read_dir(&root)?.flatten() {
@@ -244,9 +253,6 @@ pub fn check(data: &Path) -> Result<String> {
     Ok(format!(
         "Desktop {ver} installed. Reopen QuenduDock to use it."
     ))
-}
-fn tmp_sibling(root: &Path) -> io::Result<tempfile::TempDir> {
-    tempfile::tempdir_in(root)
 }
 
 #[cfg(test)]
@@ -294,10 +300,49 @@ mod tests {
     #[test]
     #[ignore]
     fn swap_package() {
-        let target = PathBuf::from(env::var_os("TEST_TARGET").unwrap());
+        let data = tempfile::tempdir().unwrap();
+        let target = env::var_os("TEST_TARGET")
+            .map(PathBuf::from)
+            .unwrap_or_default();
         let file = PathBuf::from(env::var_os("TEST_PACKAGE").unwrap());
-        let old = fs::metadata(&target).unwrap().ino();
-        replace(&file, &target).unwrap();
-        assert_ne!(old, fs::metadata(target).unwrap().ino());
+        let name = filename();
+        let key = SigningKey::from_bytes(&[11; 32]);
+        let public = key.verifying_key().to_bytes();
+        let msg = format!(
+            "QuenduDock desktop-v99.0.0 {name} {:x}",
+            Sha256::digest(fs::read(&file).unwrap())
+        );
+        let index = json!([{"tag_name":"desktop-v99.0.0","draft":false,"assets":[{"name":name,"state":"uploaded"},{"name":format!("{name}.sig"),"state":"uploaded"}]}]);
+        let download = |url: &str, dst: &Path, _: &str| -> Result<()> {
+            if url.starts_with("https://api.github.com/") {
+                fs::write(dst, index.to_string())?
+            } else if url == format!("{ROOT}/desktop-v99.0.0/{name}.sig") {
+                fs::write(dst, key.sign(msg.as_bytes()).to_bytes())?
+            } else {
+                assert_eq!(url, format!("{ROOT}/desktop-v99.0.0/{name}"));
+                fs::copy(&file, dst)?;
+            }
+            Ok(())
+        };
+        let old = fs::metadata(&target).ok().map(|m| m.ino());
+        let dest = || Ok(target.clone());
+        assert!(install(data.path(), KEY, download, dest).is_err());
+        assert_eq!(old, fs::metadata(&target).ok().map(|m| m.ino()));
+        assert!(install(data.path(), &public, download, dest)
+            .unwrap()
+            .contains("installed"));
+        if flat() {
+            let path = cached(data.path(), &public).unwrap();
+            assert!(cached(data.path(), KEY).is_none());
+            assert!(Command::new(&path)
+                .env("QD_SMOKE", "1")
+                .status()
+                .unwrap()
+                .success());
+            fs::write(&path, b"broken").unwrap();
+            assert!(cached(data.path(), &public).is_none());
+        } else {
+            assert_ne!(old, Some(fs::metadata(target).unwrap().ino()));
+        }
     }
 }

@@ -1293,7 +1293,7 @@ impl App {
             ui.separator();
             if ui.checkbox(&mut self.s.auto,"Automatically install signed updates").changed(){self.persist(); if self.s.auto {self.check()}}
             ui.horizontal(|ui|{
-                if ui.add_enabled(!self.s.checking, Button::new("Check and install now")).clicked(){self.check()}
+                if ui.add_enabled(!self.s.checking && !self.s.installed, Button::new("Check and install now")).clicked(){self.check()}
                 if ui.link("Download releases ↗").clicked(){open(RELEASES.as_ref(),false)}
             });
             ui.label(&self.s.update);

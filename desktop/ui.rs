@@ -111,6 +111,7 @@ struct State {
     dialog: usize,
     auto: bool,
     checking: bool,
+    installed: bool,
     last_check: Option<Instant>,
     update: String,
     missing: String,
@@ -221,7 +222,7 @@ impl App {
         );
     }
     fn check(&mut self) {
-        if self.s.checking { return }
+        if self.s.checking || self.s.installed { return }
         self.s.checking = true;
         self.s.last_check = Some(Instant::now());
         self.s.update = "Checking for signed updates…".into();
@@ -271,6 +272,7 @@ impl App {
         let s = &mut self.s;
         if let Some(msg) = e["update"].as_str() {
             s.checking = false;
+            s.installed = e["newer"] == true;
             s.update = msg.into();
             if e["newer"] == true {
                 s.status = msg.into()

@@ -2,11 +2,11 @@
 
 # QuenduDock
 
-## Linux and macOS · Desktop 0.4.0 preview
+## Linux and macOS · Desktop 0.5.0 preview
 
-[Download AppImage, Flatpak or Mac app](https://github.com/andreigmn/QuenduDock/releases/tag/desktop-v0.4.0) · [Installation and requirements](desktop/README.md)
+[Download AppImage, Flatpak or Mac app](https://github.com/andreigmn/QuenduDock/releases/tag/desktop-v0.5.0) · [Installation and requirements](desktop/README.md)
 
-Linux and macOS share the Windows Rust media engine. The native Rust window uses egui and the Windows artwork. It includes Video, Transcripts, Compression and Slides, plus batch processing, history, file dialogs, themes, preview and frame capture. Choose x86_64 for Intel or AMD, aarch64 for 64-bit ARM Linux, or arm64 for Apple silicon. On Mac and AppImage, approve missing media tools on first use. QuenduDock verifies the downloads and keeps them for future tasks. Flatpak uses bundled tools and its runtime. Check for app updates in Settings and install them manually. The instructions below describe the Windows edition.
+Linux and macOS share the Windows Rust media engine. The native Rust window uses egui and the Windows artwork. It includes Video, Transcripts, Compression and Slides, plus batch processing, history, file dialogs, themes, preview and frame capture. Choose x86_64 for Intel or AMD, aarch64 for 64-bit ARM Linux, or arm64 for Apple silicon. On Mac and AppImage, approve missing media tools on first use. QuenduDock verifies the downloads and keeps them for future tasks. Flatpak uses bundled tools and its runtime. Install 0.5.0 once to enable signed automatic updates. QuenduDock checks GitHub at launch and every six hours by default. Reopen to use the new version. See [app updates](desktop/README.md#app-updates) for Flatpak details and opt-out instructions. The instructions below describe the Windows edition.
 
 ## Native Windows · v2.8.0
 
@@ -32,7 +32,7 @@ Use **Join the Discord** in the header to open the community invite. The appeara
 
 These features are planned, with no release dates yet.
 
-- [ ] Signed automatic update installation for Linux and macOS
+- [x] Signed automatic update installation for Linux and macOS
 - [ ] Download media from X posts
 
 ## Using QuenduDock
@@ -107,6 +107,8 @@ Read the [code signing policy](SIGNING.md), [privacy policy](PRIVACY.md) and [Mi
 
 ## Publishing an update
 
-Bump the version in Cargo.toml, Cargo.lock and theme.ps1. Run the tests and build, then use `pwsh -File ./sign-release.ps1` on the release maintainer's Windows account. Run `cargo test --locked signed_release -- --ignored` to validate the signature. Publish the exact signed build as **QuenduDock.exe**, **QuenduDock.update** and **QuenduDock-Windows-x64.zip** together on the GitHub release. Mark beta versions as prereleases. The ZIP must contain the same executable. Verify the live update with `cargo test --locked live_release -- --ignored`.
+For Linux and macOS, update desktop/Cargo.toml, Cargo.lock, desktop/Info.plist and the guides. Push desktop-rust and wait for all four Rust desktop jobs to pass. Fast-forward main to that exact commit. Run Prepare desktop release draft on main with the successful run ID and numeric version. The workflow signs the six installers and two Flatpak app payloads with the DESKTOP_UPDATE_KEY secret. Keep this key paired with desktop/update.pub for installed clients. Verify the draft, keep it a prerelease and leave Windows as Latest. Publish all signatures and downloads together.
+
+For Windows, bump the version in Cargo.toml, Cargo.lock and theme.ps1. Run the tests and build, then use `pwsh -File ./sign-release.ps1` on the release maintainer's Windows account. Run `cargo test --locked signed_release -- --ignored` to validate the signature. Publish the exact signed build as **QuenduDock.exe**, **QuenduDock.update** and **QuenduDock-Windows-x64.zip** together on the GitHub release. Mark beta versions as prereleases. The ZIP must contain the same executable. Verify the live update with `cargo test --locked live_release -- --ignored`.
 
 Only the public verification key is in this repository. The release key stays in the maintainer's Windows key store. If the private key is lost, users will need a manual upgrade to trust a replacement. Forks should set their own release URL and public key before distributing builds.
