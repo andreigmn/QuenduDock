@@ -2,9 +2,15 @@
 
 # QuenduDock
 
+QuenduDock is a free, open-source desktop app written in Rust for Windows, macOS and Linux. Trim clips, capture frames, compress video and export captions on your computer without uploading media to a cloud processing service. Online sources, tool downloads and update checks use the internet.
+
+[Website and downloads](https://dock.quenduhub.com/#downloads) · [Mac installation help](desktop/README.md#macos) · [Privacy](PRIVACY.md)
+
+**Respect creators’ rights.** Only download media you own or have permission to save, and follow the platform’s terms. Public access and attribution alone don’t grant permission. Check your rights to the video, music, images and captions before sharing or monetizing them. Never bypass access controls or present someone else’s work as your own. [Responsible use](https://dock.quenduhub.com/#responsible-use)
+
 ## Linux and macOS · Desktop 0.5.0 preview
 
-[Download AppImage, Flatpak or Mac app](https://github.com/andreigmn/QuenduDock/releases/tag/desktop-v0.5.0) · [Installation and requirements](desktop/README.md)
+[Download AppImage, Flatpak or Mac DMG](https://github.com/andreigmn/QuenduDock/releases/tag/desktop-v0.5.0) · [Installation and requirements](desktop/README.md)
 
 Linux and macOS share the Windows Rust media engine. The native Rust window uses egui and the Windows artwork. It includes Video, Transcripts, Compression and Slides, plus batch processing, history, file dialogs, themes, preview and frame capture. Choose x86_64 for Intel or AMD, aarch64 for 64-bit ARM Linux, or arm64 for Apple silicon. On Mac and AppImage, approve missing media tools on first use. QuenduDock verifies the downloads and keeps them for future tasks. Flatpak uses bundled tools and its runtime. Install 0.5.0 once to enable signed automatic updates. QuenduDock checks GitHub at launch and every six hours by default. Reopen to use the new version. See [app updates](desktop/README.md#app-updates) for Flatpak details and opt-out instructions. The instructions below describe the Windows edition.
 
@@ -12,7 +18,7 @@ Linux and macOS share the Windows Rust media engine. The native Rust window uses
 
 [Download the Windows x64 ZIP](https://github.com/andreigmn/QuenduDock/releases/latest/download/QuenduDock-Windows-x64.zip) and extract it to a writable folder. Run the included **QuenduDock.exe**. The Rust interface uses Win32, GDI+ and Windows Media Foundation. No embedded browser or WebView2 runtime is required. Media playback requires the Windows media components. Your history, helper tools and update settings carry over from earlier versions. Its appearance preference is stored in %LOCALAPPDATA%\QuenduDock\appearance.txt. It starts in System mode. This release checks for signed stable updates.
 
-Save YouTube videos, Shorts and public TikTok videos as MP4, silent MP4 or MP3 files. Choose a resolution, set optional trim times, and save the result on your PC.
+Save permitted YouTube videos, Shorts and public TikTok videos as MP4, silent MP4 or MP3 files. Choose a resolution, set optional trim times, and save the result on your PC.
 
 **Windows 10 or 11 x64** · **Rust and Win32** · **[MIT code](LICENSE)** · **[Brand policy](BRANDING.md)**
 

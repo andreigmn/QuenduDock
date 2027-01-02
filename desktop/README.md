@@ -32,6 +32,16 @@ Use arm64 for Apple silicon or x86_64 for Intel.
 
 Open the DMG and drag QuenduDock.app to Applications. Eject the disk image and launch the installed copy. For automatic updates, use a writable Applications folder. The updater downloads a signed ZIP automatically. This preview is ad hoc signed and has no Apple notarization. Gatekeeper may block it. Verify the archive against the published SHA-256 before deciding whether to approve the app in System Settings → Privacy & Security.
 
+### If Gatekeeper blocks the first launch
+
+Only proceed if macOS cannot verify the developer or check the app, you obtained the installer from the [official site](https://dock.quenduhub.com/#macos) or the project’s GitHub release, and you trust it. If macOS reports damage or malware, stop.
+
+1. Try to open QuenduDock from Applications and dismiss the warning.
+2. Open **System Settings → Privacy & Security** and scroll to Security.
+3. Choose **Open Anyway** next to QuenduDock, authenticate if prompted and confirm **Open**.
+
+Keep Gatekeeper enabled. See [Apple’s instructions](https://support.apple.com/en-us/102445).
+
 ## Using QuenduDock
 
 - **Video** checks a public YouTube, Shorts or TikTok link. Choose MP4, silent MP4 or MP3. Drag the handles or enter times such as 0:05 and 0:20. Preview downloads a temporary copy. Save frame reads the highest advertised resolution. Access requires a seekable stream. Results depend on available formats and site restrictions.
