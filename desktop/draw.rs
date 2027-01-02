@@ -1402,8 +1402,49 @@ impl App {
         }
     }
 }
+impl App {
+    fn agreement(&mut self, ctx: &Context) {
+        let mut agree = false;
+        let mut exit = false;
+        CentralPanel::default().show(ctx, |ui| {
+            ui.vertical_centered(|ui| {
+                ui.add_space((ui.available_height() - 450.).max(0.) / 2.);
+                ui.set_max_width(520.);
+                ui.image((self.art.logo.id(), vec2(64., 64.)));
+                ui.add_space(12.);
+                ui.heading(RichText::new("Responsible use").size(26.).strong());
+                ui.add_space(18.);
+                ui.with_layout(Layout::top_down(Align::Min), |ui| {
+                    ui.label(RichText::new(consent::RULES).size(17.));
+                    ui.add_space(16.);
+                    ui.label(RichText::new(consent::NOTICE).size(14.).weak());
+                    if self.agreement_error {
+                        ui.colored_label(ui.visuals().error_fg_color, consent::ERROR);
+                    }
+                    ui.add_space(22.);
+                    ui.horizontal(|ui| {
+                        exit = ui.add_sized([144., 42.], Button::new("Decline and exit")).clicked();
+                        agree = ui.add_sized([174., 42.], Button::new(
+                            RichText::new("I agree and continue").color(WHITE).strong()
+                        ).fill(Color::from_rgb(35, 83, 205))).clicked();
+                    });
+                });
+            });
+        });
+        if exit || ctx.input(|i| i.key_pressed(Key::Escape)) {
+            ctx.send_viewport_cmd(ViewportCommand::Close);
+        } else if agree {
+            self.accept_rules();
+            ctx.request_repaint();
+        }
+    }
+}
 impl eframe::App for App {
     fn update(&mut self, ctx: &Context, _: &mut eframe::Frame) {
+        if self.awaiting_agreement {
+            self.agreement(ctx);
+            return;
+        }
         if self.s.auto && self.s.last_check.is_some_and(|t|t.elapsed() >= Duration::from_secs(21600)) {
             self.check();
         }

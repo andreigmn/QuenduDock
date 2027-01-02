@@ -8,6 +8,8 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
+#[path = "../src/consent.rs"]
+mod consent;
 mod draw;
 pub mod updater;
 mod player;
@@ -153,6 +155,8 @@ struct State {
     smoke: usize,
 }
 struct App {
+    awaiting_agreement: bool,
+    agreement_error: bool,
     api: Engine,
     s: State,
     art: Art,
@@ -199,6 +203,8 @@ impl App {
             cover: None,
         };
         let mut a = Self {
+            awaiting_agreement: !consent::accepted(&api.data),
+            agreement_error: false,
             api,
             s,
             art,
@@ -206,11 +212,24 @@ impl App {
             worker: None,
         };
         a.s.player.volume = 1.;
-        a.run("init", json!({}));
-        if !cfg!(test) && a.s.auto && std::env::var_os("QD_SMOKE").is_none() {
-            a.check()
+        if !a.awaiting_agreement {
+            a.start();
         }
         a
+    }
+    fn start(&mut self) {
+        self.run("init", json!({}));
+        if !cfg!(test) && self.s.auto && std::env::var_os("QD_SMOKE").is_none() {
+            self.check()
+        }
+    }
+    fn accept_rules(&mut self) {
+        if consent::agree(&self.api.data).is_err() {
+            self.agreement_error = true;
+            return;
+        }
+        self.awaiting_agreement = false;
+        self.start();
     }
     fn persist(&self) {
         let s = &self.s;
@@ -509,6 +528,10 @@ impl App {
 }
 
 pub fn launch(api: Engine) -> eframe::Result {
+    // Only the disposable automated launch fixture starts with a pre-agreed profile.
+    if std::env::var_os("QD_SMOKE").is_some() && api.data == api.temp.join("settings") {
+        consent::agree(&api.data).expect("prepare temporary smoke fixture");
+    }
     let logo = eframe::icon_data::from_png_bytes(include_bytes!("../assets/badge256.png")).unwrap();
     let options = eframe::NativeOptions {
         viewport: ViewportBuilder::default()
@@ -544,6 +567,7 @@ mod tests {
         );
     }
     pub(super) fn mock(ctx: &Context) -> App {
+        let tmp = tempfile::tempdir().unwrap();
         let (send, receive) = std::sync::mpsc::channel();
         let engine = Engine {
             receive,
@@ -553,11 +577,19 @@ mod tests {
             valid: |v| v.contains("youtu.be"),
             time: |s| s.parse::<u64>().ok(),
             channel: |s| s.starts_with('@').then(|| s.to_owned()),
-            data: PathBuf::new(),
+            data: tmp.path().to_owned(),
             temp: PathBuf::new(),
             destination: "Downloads".into(),
         };
         let mut a = App::new(ctx, engine);
+        assert!(a.awaiting_agreement && a.worker.is_none() && !a.s.checking);
+        a.api.data = tmp.path().join("blocked");
+        fs::write(&a.api.data, b"file").unwrap();
+        a.accept_rules();
+        assert!(a.awaiting_agreement && a.agreement_error && a.worker.is_none());
+        a.api.data = tmp.path().to_owned();
+        a.accept_rules();
+        assert!(!a.awaiting_agreement && consent::accepted(tmp.path()));
         a.worker.take().unwrap().join().unwrap();
         let e = a.api.receive.recv().unwrap();
         a.receive(ctx, e);

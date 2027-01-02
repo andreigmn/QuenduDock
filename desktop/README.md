@@ -1,8 +1,10 @@
-# QuenduDock desktop 0.5.0
+# QuenduDock desktop 0.6.0
 
 The interface and media engine run in one native Rust application. The window uses egui, the Windows artwork and the shared Rust export code. FFmpeg decodes previews and Rodio plays the audio.
 
 ## First use
+
+Read the responsible use rules and choose **I agree and continue** to open the app. Declining exits without saving a decision. Your agreement is stored locally for this profile.
 
 On macOS and AppImage, start a task and approve the prompt for missing media tools. QuenduDock downloads standalone [yt-dlp](https://github.com/yt-dlp/yt-dlp/releases/tag/2026.12.12), [FFmpeg and ffprobe](https://github.com/eugeneware/ffmpeg-static/releases/tag/b6.1.1) and, on Mac, [Deno](https://github.com/denoland/deno/releases/tag/v2.9.10) as needed. It verifies SHA-256 before running each download. Compression only needs the FFmpeg pair. No Homebrew, separate Python installation or administrator account is required.
 
