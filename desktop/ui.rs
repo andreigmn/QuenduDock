@@ -9,6 +9,7 @@ use std::{
     time::{Duration, Instant},
 };
 mod draw;
+pub mod updater;
 mod player;
 use player::Player;
 
@@ -109,6 +110,8 @@ struct State {
     sidebar: bool,
     dialog: usize,
     auto: bool,
+    checking: bool,
+    last_check: Option<Instant>,
     update: String,
     missing: String,
     history: Vec<PathBuf>,
@@ -179,7 +182,7 @@ impl App {
             dir,
             sidebar: prefs["history"].as_bool().unwrap_or(true),
             theme: prefs["theme"].as_u64().unwrap_or_default().min(2) as usize,
-            auto: prefs["auto"] == true,
+            auto: prefs["automatic_install"].as_bool().unwrap_or(true),
             timed: true,
             custom: "37".into(),
             mb: "19".into(),
@@ -203,7 +206,7 @@ impl App {
         };
         a.s.player.volume = 1.;
         a.run("init", json!({}));
-        if a.s.auto {
+        if a.s.auto && std::env::var_os("QD_SMOKE").is_none() {
             a.check()
         }
         a
@@ -213,49 +216,20 @@ impl App {
         let _ = fs::create_dir_all(&self.api.data);
         let _ = fs::write(
             self.api.data.join("rust-desktop.json"),
-            json!({"history":s.sidebar,"theme":s.theme,"auto":s.auto,"destination":s.dir})
+            json!({"history":s.sidebar,"theme":s.theme,"automatic_install":s.auto,"destination":s.dir})
                 .to_string(),
         );
     }
     fn check(&mut self) {
-        self.s.update = "Checking GitHub…".into();
+        if self.s.checking { return }
+        self.s.checking = true;
+        self.s.last_check = Some(Instant::now());
+        self.s.update = "Checking for signed updates…".into();
+        let data = self.api.data.clone();
         let send = self.api.send.clone();
         thread::spawn(move || {
-            let v = Command::new("curl")
-                .args([
-                    "-q",
-                    "-fsS",
-                    "--max-time",
-                    "12",
-                    "--max-filesize",
-                    "4000000",
-                    "https://api.github.com/repos/andreigmn/QuenduDock/releases",
-                ])
-                .output()
-                .ok()
-                .filter(|o| o.status.success())
-                .and_then(|o| serde_json::from_slice::<Value>(&o.stdout).ok());
-            let mut msg = "Could not check GitHub.".to_owned();
-            let mut newer = false;
-            if let Some(list) = v.as_ref().and_then(|v| v.as_array()) {
-                let parse = |s: &str| {
-                    s.split('.')
-                        .filter_map(|x| x.parse::<u32>().ok())
-                        .collect::<Vec<_>>()
-                };
-                msg = "No newer desktop release found.".into();
-                for ver in list
-                    .iter()
-                    .filter_map(|r| r["tag_name"].as_str()?.strip_prefix("desktop-v"))
-                {
-                    if parse(ver) > parse(VERSION) {
-                        msg = format!("Desktop {ver} is available on GitHub.");
-                        newer = true;
-                        break;
-                    }
-                }
-            }
-            let _ = send.send(json!({"update":msg,"newer":newer}));
+            let msg = updater::check(&data).unwrap_or_else(|e|format!("Update failed. {e}"));
+            let _ = send.send(json!({"update":msg,"newer":msg.starts_with("Desktop ")}));
         });
     }
     fn run(&mut self, op: &str, mut request: Value) {
@@ -296,6 +270,7 @@ impl App {
     fn receive(&mut self, ctx: &Context, e: Value) {
         let s = &mut self.s;
         if let Some(msg) = e["update"].as_str() {
+            s.checking = false;
             s.update = msg.into();
             if e["newer"] == true {
                 s.status = msg.into()

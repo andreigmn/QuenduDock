@@ -139,6 +139,7 @@ fn main() {
             .unwrap_or_else(|| home.join(".config"))
             .join("QuenduDock")
     };
+    quendu_ui::updater::launch_cached(&data);
     let scratch = tempfile::tempdir().expect("temporary folder");
     TMP.set(scratch.path().to_owned()).unwrap();
     let mut dest = home.join("Downloads");

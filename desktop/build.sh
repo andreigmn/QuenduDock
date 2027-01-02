@@ -32,6 +32,10 @@ if [[ $(uname) == Darwin ]]; then
   mv QuenduDock.app release-mac/
   cp README.md release-mac/
   ditto -c -k release-mac "$dest/QuenduDock-macOS-$arch.zip"
+  mkdir -p swap
+  cp "$dest/QuenduDock-macOS-$arch.zip" swap/test.zip
+  TEST_TARGET="$PWD/release-mac/QuenduDock.app" TEST_PACKAGE="$PWD/swap/test.zip" cargo test --release --locked swap_package -- --ignored
+  QD_SMOKE=1 QD_CAPTURE="$screen" python3 -c 'import subprocess;subprocess.run(["release-mac/QuenduDock.app/Contents/MacOS/QuenduDock"],timeout=60,check=True)'
 else
   ldd "$exe"
   mkdir -p AppDir/usr/bin AppDir/usr/share/doc/quendudock
@@ -76,7 +80,9 @@ else
   chmod +x appimagetool runtime
   image="$dest/QuenduDock-$arch.AppImage"
   ARCH="$arch" ./appimagetool --appimage-extract-and-run --runtime-file runtime AppDir "$image"
-  chmod +x "$image"
+  cp "$image" swap.AppImage
+  TEST_TARGET="$image" TEST_PACKAGE="$PWD/swap.AppImage" cargo test --release --locked swap_package -- --ignored
+  cp "$exe" "$dest/QuenduDock-$arch.bin"
   QD_SMOKE=1 QD_CAPTURE="$screen" timeout 60s dbus-run-session -- xvfb-run -a "$image" --appimage-extract-and-run
   # Flatpak provides curl and Python in its runtime.
   rm AppDir/usr/bin/curl
@@ -87,6 +93,7 @@ else
   flatpak build-bundle --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo repo "$dest/QuenduDock-$arch.flatpak" "$id"
   flatpak install --user --noninteractive "$dest/QuenduDock-$arch.flatpak"
   flatpak run --command=sh "$id" -ec 'yt-dlp --version; deno --version; ffprobe -version; ffmpeg -hide_banner -encoders | grep libx264'
+  flatpak run --command=sh "$id" -ec 'test -x /usr/bin/curl; test "$FLATPAK_ID" = com.quenduhub.QuenduDock; cp /app/bin/quendudock "$XDG_CONFIG_HOME/probe"; test -x "$XDG_CONFIG_HOME/probe"'
   # Use the runner's existing document portal and the runtime's X11 libraries.
   if ! timeout 60s xvfb-run -a flatpak run --env=QD_SMOKE=1 "$id"; then
     timeout 90s xvfb-run -a flatpak run --devel --command=gdb --env=QD_SMOKE=1 "$id" \

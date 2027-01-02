@@ -31,6 +31,7 @@ jobs:
           path: |
             target/release
             ~/.cargo/registry
+          restore-keys: rust-desktop-${{ matrix.os }}-
           key: rust-desktop-${{ matrix.os }}-${{ hashFiles('Cargo.lock') }}
       - run: cargo build --locked --release
       - run: cargo test --release --locked && cargo test --release --locked -p quendu-ui

@@ -1291,13 +1291,13 @@ impl App {
                 ui.label("QuenduDock asks before downloading and verifying media tools.");
             }
             ui.separator();
-            if ui.checkbox(&mut self.s.auto,"Check GitHub for updates at launch").changed(){self.persist()}
+            if ui.checkbox(&mut self.s.auto,"Automatically install signed updates").changed(){self.persist(); if self.s.auto {self.check()}}
             ui.horizontal(|ui|{
-                if ui.button("Check for updates").clicked(){self.check()}
+                if ui.add_enabled(!self.s.checking, Button::new("Check and install now")).clicked(){self.check()}
                 if ui.link("Download releases ↗").clicked(){open(RELEASES.as_ref(),false)}
             });
             ui.label(&self.s.update);
-            ui.label("Install updates manually from GitHub Releases.");
+            ui.label("Updates take effect next time you open QuenduDock.");
             ui.separator();ui.label("Playing a preview downloads a temporary copy. Trimming downloads the full video before saving your clip.");
             ui.label("Use only media you have permission to save.");
             if ui.link("Join our Discord ↗").clicked(){open("https://discord.gg/jqWfQ6aTCs".as_ref(),false)}
@@ -1404,6 +1404,9 @@ impl App {
 }
 impl eframe::App for App {
     fn update(&mut self, ctx: &Context, _: &mut eframe::Frame) {
+        if self.s.auto && self.s.last_check.is_some_and(|t|t.elapsed() >= Duration::from_secs(21600)) {
+            self.check();
+        }
         while let Ok(e) = self.api.receive.try_recv() {
             self.receive(ctx, e)
         }

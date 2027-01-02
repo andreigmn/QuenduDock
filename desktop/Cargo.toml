@@ -1,9 +1,13 @@
 [package]
 name = "quendu-ui"
-version = "0.4.0"
+version = "0.5.0"
 license = "MIT"
 edition = "2021"
 [dependencies]
+ed25519-dalek = '2.2'
+sha2 = '0.10'
+tempfile = '3.27'
+libc = '0.2'
 eframe = { version = "0.31.1", default-features = false, features = ["default_fonts", "glow", "x11", "wayland"] }
 arboard = {version = "3.4", default-features=false}
 rfd = {version="0.15", default-features=false, features=["xdg-portal","async-std"]}

@@ -1,4 +1,4 @@
-# QuenduDock desktop 0.4.0
+# QuenduDock desktop 0.5.0
 
 The interface and media engine run in one native Rust application. The window uses egui, the Windows artwork and the shared Rust export code. FFmpeg decodes previews and Rodio plays the audio.
 
@@ -6,7 +6,7 @@ The interface and media engine run in one native Rust application. The window us
 
 On macOS and AppImage, start a task and approve the prompt for missing media tools. QuenduDock downloads standalone [yt-dlp](https://github.com/yt-dlp/yt-dlp/releases/tag/2026.12.12), [FFmpeg and ffprobe](https://github.com/eugeneware/ffmpeg-static/releases/tag/b6.1.1) and, on Mac, [Deno](https://github.com/denoland/deno/releases/tag/v2.9.10) as needed. It verifies SHA-256 before running each download. Compression only needs the FFmpeg pair. No Homebrew, separate Python installation or administrator account is required.
 
-The tools stay under ~/Library/Application Support/QuenduDock/tools on Mac or $XDG_CONFIG_HOME/QuenduDock/tools (normally ~/.config/QuenduDock/tools) on Linux. For a fresh download, close the app, remove the corresponding tools folder and retry the task. Existing tools on PATH can also be used. App updates remain manual.
+The tools stay under ~/Library/Application Support/QuenduDock/tools on Mac or $XDG_CONFIG_HOME/QuenduDock/tools (normally ~/.config/QuenduDock/tools) on Linux. For a fresh download, close the app, remove the corresponding tools folder and retry the task. Existing tools on PATH can also be used.
 
 ## Linux
 
@@ -39,7 +39,13 @@ Unzip, move QuenduDock.app into Applications and open it. This preview is ad hoc
 - **Compression** converts local video to MP4 and checks the requested size in decimal MB. It leaves the original alone.
 - **Slides** saves TikTok photos in a numbered ZIP without the soundtrack.
 - **Batch** processes up to 100 unique links. Reopen Batch to retry failed lines. **History** retains 100 recent paths. Clearing the list keeps the files.
-- **Settings** can check for GitHub releases on startup. Download and install updates manually. The Windows signed installer and update channel do not apply here.
+- **Settings** lets you disable automatic installation or check and install now.
+
+## App updates
+
+Install 0.5.0 manually once if upgrading from an earlier preview. Starting with this version, QuenduDock checks GitHub at launch and every six hours by default. It verifies an Ed25519 signature covering the version, platform filename and SHA-256 digest before installing. Reopen the app to use the update. No background service runs when the app is closed.
+
+Keep the AppImage or Mac bundle in a writable location such as ~/Applications. If an update fails, check Settings and retry or install the matching download manually. Flatpak starts a verified newer executable from its private configuration directory under QuenduDock/updates. The installed bundle version in your software center stays unchanged. Reinstall the bundle for changes to sandbox permissions, launcher or bundled tools. Manage the runtime with Flatpak. App updates do not refresh separately downloaded media tools.
 
 ## Privacy and updates
 
