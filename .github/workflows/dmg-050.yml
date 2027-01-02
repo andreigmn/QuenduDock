@@ -1,0 +1,34 @@
+name: Package published 0.5.0 Mac bundles
+on:
+  push:
+    branches: [dmg-050]
+permissions:
+  contents: read
+jobs:
+  package:
+    strategy:
+      matrix:
+        include:
+          - os: macos-26
+            arch: arm64
+            hash: 120f3bdc2ae0067fa6a823924d7fb537acc0f5fc23015374684ac68cd3c592dd
+          - os: macos-15-intel
+            arch: x86_64
+            hash: 94e9444987434cd03bde7d1e0ba296fa6d065acfb4e1d65d3556ae71c88e1996
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: |
+          zip=QuenduDock-macOS-${{ matrix.arch }}.zip
+          curl -fsSL --retry 3 "https://github.com/$GITHUB_REPOSITORY/releases/download/desktop-v0.5.0/$zip" -o "$zip"
+          echo "${{ matrix.hash }}  $zip" | shasum -a 256 -c -
+          bash desktop/dmg.sh "$PWD/$zip" "$PWD/Applications"
+          shasum -a 256 *.dmg
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: dmg-${{ matrix.arch }}
+          path: '*.dmg'
+          if-no-files-found: error
+          compression-level: 0
