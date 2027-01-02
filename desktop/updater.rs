@@ -231,7 +231,7 @@ fn install(
     )?;
     let file = dir.join(&name);
     download(&url, &file, "150000000")?;
-    verify(KEY, dir, &name, &ver)?;
+    verify(key, dir, &name, &ver)?;
     if flat() {
         fs::set_permissions(file, fs::Permissions::from_mode(0o755))?;
         if dst.exists() {
