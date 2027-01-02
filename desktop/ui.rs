@@ -156,6 +156,7 @@ struct State {
 }
 struct App {
     awaiting_agreement: bool,
+    capture_agreement: bool,
     agreement_error: bool,
     api: Engine,
     s: State,
@@ -203,6 +204,7 @@ impl App {
             cover: None,
         };
         let mut a = Self {
+            capture_agreement: false,
             awaiting_agreement: !consent::accepted(&api.data),
             agreement_error: false,
             api,
@@ -529,7 +531,9 @@ impl App {
 
 pub fn launch(api: Engine) -> eframe::Result {
     // Only the disposable automated launch fixture starts with a pre-agreed profile.
-    if std::env::var_os("QD_SMOKE").is_some() && api.data == api.temp.join("settings") {
+    let smoke = std::env::var_os("QD_SMOKE").is_some() && api.data == api.temp.join("settings");
+    let capture = std::env::var("QD_AGREEMENT_THEME").ok().filter(|s| smoke && matches!(s.as_str(), "light" | "dark"));
+    if smoke && capture.is_none() {
         consent::agree(&api.data).expect("prepare temporary smoke fixture");
     }
     let logo = eframe::icon_data::from_png_bytes(include_bytes!("../assets/badge256.png")).unwrap();
@@ -544,7 +548,15 @@ pub fn launch(api: Engine) -> eframe::Result {
     eframe::run_native(
         "QuenduDock",
         options,
-        Box::new(move |cc| Ok(Box::new(App::new(&cc.egui_ctx, api)))),
+        Box::new(move |cc| {
+            let mut app = App::new(&cc.egui_ctx, api);
+            if let Some(theme) = capture {
+                assert!(app.awaiting_agreement && app.worker.is_none());
+                app.capture_agreement = true;
+                app.s.theme = if theme == "dark" { 2 } else { 1 };
+            }
+            Ok(Box::new(app))
+        }),
     )
 }
 #[cfg(test)]

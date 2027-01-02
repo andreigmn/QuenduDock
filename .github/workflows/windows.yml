@@ -24,6 +24,8 @@ jobs:
           cargo test --locked --target x86_64-pc-windows-msvc --features store
       - name: Build portable EXE
         run: ./build.ps1
+      - name: Verify agreement before workspace startup
+        run: pwsh -NoProfile -File .github/test-agreement.ps1
       - name: Upload portable EXE
         id: portable
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

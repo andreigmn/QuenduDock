@@ -10,13 +10,13 @@ QuenduDock is a free, open-source desktop app written in Rust for Windows, macOS
 
 On first launch, choose whether to agree to the responsible use rules. Declining exits the app. Each profile saves acceptance locally, including when you upgrade from a version that didn’t ask.
 
-## Linux and macOS · Desktop 0.6.0 preview
+## Linux and macOS · Desktop 0.6.1 preview
 
-[Download AppImage, Flatpak or Mac DMG](https://github.com/andreigmn/QuenduDock/releases/tag/desktop-v0.6.0) · [Installation and requirements](desktop/README.md)
+[Download AppImage, Flatpak or Mac DMG](https://github.com/andreigmn/QuenduDock/releases/tag/desktop-v0.6.1) · [Installation and requirements](desktop/README.md)
 
 Linux and macOS share the Windows Rust media engine. The native Rust window uses egui and the Windows artwork. It includes Video, Transcripts, Compression and Slides, plus batch processing, history, file dialogs, themes, preview and frame capture. Choose x86_64 for Intel or AMD, aarch64 for 64-bit ARM Linux, or arm64 for Apple silicon. On Mac and AppImage, approve missing media tools on first use. QuenduDock verifies the downloads and keeps them for future tasks. Flatpak uses bundled tools and its runtime. Install 0.5.0 once to enable signed automatic updates. QuenduDock checks GitHub at launch and every six hours by default. Reopen to use the new version. See [app updates](desktop/README.md#app-updates) for Flatpak details and opt-out instructions. The instructions below describe the Windows edition.
 
-## Native Windows · v2.9.0
+## Native Windows · v2.9.1
 
 [Download the Windows x64 ZIP](https://github.com/andreigmn/QuenduDock/releases/latest/download/QuenduDock-Windows-x64.zip) and extract it to a writable folder. Run the included **QuenduDock.exe**. The Rust interface uses Win32, GDI+ and Windows Media Foundation. No embedded browser or WebView2 runtime is required. Media playback requires the Windows media components. Your history, helper tools and update settings carry over from earlier versions. Its appearance preference is stored in %LOCALAPPDATA%\QuenduDock\appearance.txt. It starts in System mode. This release checks for signed stable updates.
 

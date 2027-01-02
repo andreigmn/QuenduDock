@@ -1,4 +1,4 @@
-# QuenduDock desktop 0.6.0
+# QuenduDock desktop 0.6.1
 
 The interface and media engine run in one native Rust application. The window uses egui, the Windows artwork and the shared Rust export code. FFmpeg decodes previews and Rodio plays the audio.
 

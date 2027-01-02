@@ -1406,31 +1406,40 @@ impl App {
     fn agreement(&mut self, ctx: &Context) {
         let mut agree = false;
         let mut exit = false;
-        CentralPanel::default().show(ctx, |ui| {
-            ui.vertical_centered(|ui| {
-                ui.add_space((ui.available_height() - 450.).max(0.) / 2.);
-                ui.set_max_width(520.);
-                ui.image((self.art.logo.id(), vec2(64., 64.)));
-                ui.add_space(12.);
-                ui.heading(RichText::new("Responsible use").size(26.).strong());
-                ui.add_space(18.);
-                ui.with_layout(Layout::top_down(Align::Min), |ui| {
-                    ui.label(RichText::new(consent::RULES).size(17.));
+        let dark = self.s.theme == 2 || self.s.theme == 0 && ctx.system_theme() == Some(Theme::Dark);
+        let c = consent::colors(dark);
+        let color = |n: u32| Color::from_rgb((n >> 16) as u8, (n >> 8) as u8, n as u8);
+        let p = Palette::new(dark);
+        CentralPanel::default().frame(Frame::NONE.fill(p.bg)).show(ctx, |_| {});
+        eg::Area::new(Id::new("responsible-use"))
+            .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
+            .movable(false)
+            .show(ctx, |ui| {
+                Frame::NONE.fill(color(c.panel)).stroke(Stroke::new(1., p.line))
+                    .corner_radius(20).inner_margin(36).show(ui, |ui| {
+                    ui.set_width(520.);
+                    ui.vertical_centered(|ui| {
+                        ui.image((self.art.logo.id(), vec2(64., 64.)));
+                        ui.add_space(10.);
+                        ui.heading(RichText::new(consent::TITLE).size(27.).strong().color(color(c.text)));
+                    });
+                    ui.add_space(20.);
+                    ui.label(RichText::new(consent::RULES).size(17.).color(color(c.text)));
                     ui.add_space(16.);
-                    ui.label(RichText::new(consent::NOTICE).size(14.).weak());
+                    ui.label(RichText::new(consent::NOTICE).size(15.).color(color(c.note)));
                     if self.agreement_error {
-                        ui.colored_label(ui.visuals().error_fg_color, consent::ERROR);
+                        ui.colored_label(if dark { Color::from_rgb(255,175,175) } else { Color::from_rgb(162,24,36) }, consent::ERROR);
                     }
-                    ui.add_space(22.);
+                    ui.add_space(24.);
                     ui.horizontal(|ui| {
-                        exit = ui.add_sized([144., 42.], Button::new("Decline and exit")).clicked();
-                        agree = ui.add_sized([174., 42.], Button::new(
-                            RichText::new("I agree and continue").color(WHITE).strong()
-                        ).fill(Color::from_rgb(35, 83, 205))).clicked();
+                        ui.spacing_mut().item_spacing.x = 12.;
+                        let button = |label, fg, bg| Button::new(RichText::new(label).size(16.).strong().color(color(fg)))
+                            .fill(color(bg)).stroke(Stroke::NONE).corner_radius(10);
+                        exit = ui.add_sized([220., 46.], button(consent::EXIT, c.text, c.secondary)).clicked();
+                        agree = ui.add_sized([288., 46.], button(consent::ACCEPT, 0xffffff, consent::PRIMARY)).clicked();
                     });
                 });
             });
-        });
         if exit || ctx.input(|i| i.key_pressed(Key::Escape)) {
             ctx.send_viewport_cmd(ViewportCommand::Close);
         } else if agree {
@@ -1443,6 +1452,7 @@ impl eframe::App for App {
     fn update(&mut self, ctx: &Context, _: &mut eframe::Frame) {
         if self.awaiting_agreement {
             self.agreement(ctx);
+            if self.capture_agreement { self.smoke(ctx); }
             return;
         }
         if self.s.auto && self.s.last_check.is_some_and(|t|t.elapsed() >= Duration::from_secs(21600)) {
@@ -1524,6 +1534,7 @@ impl App {
         }
         self.s.smoke += 1;
         match self.s.smoke {
+            1..=5 if self.capture_agreement => (),
             1 => {
                 println!("Rust desktop ready · {}", self.s.status);
                 self.s.tab = 1

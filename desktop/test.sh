@@ -1,5 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
+mkdir -p dist/checks
+for theme in light dark; do
+  capture="$PWD/dist/checks/agreement-$theme.png"
+  runner=()
+  if [[ $(uname) == Linux ]]; then runner=(xvfb-run -a); fi
+  QD_SMOKE=1 QD_CAPTURE="$capture" QD_AGREEMENT_THEME="$theme" "${runner[@]}" ./target/release/quendudock
+  test -s "$capture"
+done
 cargo test --release --locked helpers::tests::helper_install -- --ignored --nocapture
 mkdir -p test-tools
 if [[ $(uname) == Darwin ]]; then

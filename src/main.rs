@@ -3,6 +3,8 @@
 include!("unix.rs");
 #[cfg(windows)]
 mod consent;
+#[cfg(windows)]
+mod agreement;
 mod compression;
 mod exports;
 mod transcripts;
@@ -717,14 +719,11 @@ fn main() {
         CoInitializeEx(null(), COINIT_APARTMENTTHREADED as u32);
         let profile = PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default()).join(DATA_DIR);
         if !consent::accepted(&profile) {
-            let title = wide("QuenduDock · Responsible use");
-            let message = wide(&format!("{}\n\n{}\n\nDo you agree to these rules? Choose Yes to continue or No to exit.", consent::RULES, consent::NOTICE));
-            if MessageBoxW(null_mut(), message.as_ptr(), title.as_ptr(),
-                MB_YESNO | MB_DEFBUTTON2 | MB_ICONINFORMATION) != IDYES {
+            if !agreement::prompt() {
                 return;
             }
             if consent::agree(&profile).is_err() {
-                MessageBoxW(null_mut(), wide(consent::ERROR).as_ptr(), title.as_ptr(), MB_OK | MB_ICONERROR);
+                MessageBoxW(null_mut(), wide(consent::ERROR).as_ptr(), wide(consent::TITLE).as_ptr(), MB_OK | MB_ICONERROR);
                 return;
             }
         }
