@@ -1415,7 +1415,7 @@ impl App {
             .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
             .movable(false)
             .show(ctx, |ui| {
-                Frame::NONE.fill(color(c.panel)).stroke(Stroke::new(1., p.line))
+                Frame::NONE.fill(color(c.panel)).stroke(Stroke::new(1_f32, p.line))
                     .corner_radius(20).inner_margin(36).show(ui, |ui| {
                     ui.set_width(520.);
                     ui.vertical_centered(|ui| {
